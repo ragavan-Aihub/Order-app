@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 
 import { isSupabaseConfigured } from '@/config/env';
 import { logAdminAudit } from '@/services/admin-audit';
@@ -139,7 +140,11 @@ export async function findCustomerByMobile(mobile: string): Promise<{
 
 export async function createCustomer(input: {
   name: string;
-  mobile: string;
+  /** Account phone — optional (email/app customers may have none). */
+  mobile?: string;
+  receiverName?: string;
+  /** Delivery phone for the address row — required when account mobile is empty. */
+  receiverMobile?: string;
   notes?: string;
   address?: string;
   pincode?: string;
@@ -153,14 +158,16 @@ export async function createCustomer(input: {
   }
 
   const name = input.name.trim();
-  const mobile = normalizeMobile(input.mobile);
+  const accountMobile = normalizeMobile(input.mobile ?? '');
+  const receiverMobile = normalizeMobile(input.receiverMobile ?? '');
+  const receiverName = input.receiverName?.trim() || name;
   const notes = input.notes?.trim() || null;
 
   if (name.length < 2) {
     return { error: 'Enter the customer name.' };
   }
-  if (mobile.length !== 10) {
-    return { error: 'Enter a 10-digit mobile number.' };
+  if (accountMobile.length !== 10 && receiverMobile.length !== 10) {
+    return { error: 'Enter a 10-digit mobile number for the customer or receiver.' };
   }
 
   const { data, error } = await ctx.supabase
@@ -168,7 +175,7 @@ export async function createCustomer(input: {
     .insert({
       business_id: ctx.businessId,
       name,
-      mobile,
+      mobile: accountMobile.length === 10 ? accountMobile : null,
       source: ADMIN_CUSTOMER_SOURCE,
       notes,
     })
@@ -198,8 +205,15 @@ export async function createCustomer(input: {
   const area = input.address?.trim() ?? '';
   const landmark = input.locality?.trim() ?? '';
   const pincode = input.pincode?.trim() ?? '';
+  const addressMobile = receiverMobile.length === 10 ? receiverMobile : accountMobile;
   let addressId: string | undefined;
   if (house && area && isValidPincode(pincode)) {
+    if (receiverName.length < 2) {
+      return { error: 'Enter the receiver name for this address.', id: data.id };
+    }
+    if (addressMobile.length !== 10) {
+      return { error: 'Enter a 10-digit receiver phone for this address.', id: data.id };
+    }
     const { data: book, error: addressError } = await ctx.supabase
       .from('customer_addresses')
       .insert({
@@ -207,8 +221,8 @@ export async function createCustomer(input: {
         user_id: null,
         business_id: ctx.businessId,
         label: 'home',
-        name,
-        mobile,
+        name: receiverName,
+        mobile: addressMobile,
         house,
         locality: landmark || null,
         address: area,
@@ -228,7 +242,10 @@ export async function createCustomer(input: {
     action: 'customer.create',
     entityType: 'customer',
     entityId: data.id,
-    summary: `Added customer ${name} (${mobile})`,
+    summary:
+      accountMobile.length === 10
+        ? `Added customer ${name} (${accountMobile})`
+        : `Added customer ${name} (no account phone · delivery ${addressMobile})`,
   });
   revalidateCustomers(data.id);
   return { error: null, id: data.id, addressId };
@@ -481,6 +498,9 @@ export async function deleteCustomerAddress(
 
 export async function createAdminOrder(input: {
   customerId: string;
+  /** Delivery contact on the order (required). May differ from customers.mobile (email app sign-in). */
+  contactName: string;
+  contactMobile: string;
   addressId?: string;
   house?: string;
   area?: string;
@@ -508,6 +528,15 @@ export async function createAdminOrder(input: {
     return { error: 'Customer not found.' };
   }
 
+  const orderContactName = input.contactName.trim();
+  const orderMobile = normalizeMobile(input.contactMobile);
+  if (orderContactName.length < 2) {
+    return { error: 'Enter the receiver name for this delivery.' };
+  }
+  if (orderMobile.length !== 10) {
+    return { error: 'Enter a 10-digit mobile number for this delivery.' };
+  }
+
   const state = stateFromPincode(input.pincode ?? '');
   let deliveryAddress = composeAddressLine(
     input.house ?? '',
@@ -521,7 +550,7 @@ export async function createAdminOrder(input: {
 
   const { data: books } = await ctx.supabase
     .from('customer_addresses')
-    .select('id, house, locality, address, city, pincode, community_id, customer_id, user_id')
+    .select('id, house, locality, address, city, pincode, community_id, customer_id, user_id, name, mobile')
     .eq('business_id', ctx.businessId)
     .or(
       [
@@ -586,20 +615,20 @@ export async function createAdminOrder(input: {
     return { error: `${unavailable.name} is not available.` };
   }
 
-  const { data: packRows } = await ctx.supabase
-    .from('product_pack_options')
-    .select('id, product_id, weight_grams, selling_price, is_active')
-    .in('product_id', productIds);
-
-  const { data: weightRows } = await ctx.supabase
-    .from('product_weight_options')
-    .select('product_id, weight_grams, is_active')
-    .in('product_id', productIds);
-
-  const { data: volumeRows } = await ctx.supabase
-    .from('product_volume_options')
-    .select('product_id, volume_ml, is_active')
-    .in('product_id', productIds);
+  const [{ data: packRows }, { data: weightRows }, { data: volumeRows }] = await Promise.all([
+    ctx.supabase
+      .from('product_pack_options')
+      .select('id, product_id, weight_grams, selling_price, is_active')
+      .in('product_id', productIds),
+    ctx.supabase
+      .from('product_weight_options')
+      .select('product_id, weight_grams, is_active')
+      .in('product_id', productIds),
+    ctx.supabase
+      .from('product_volume_options')
+      .select('product_id, volume_ml, is_active')
+      .in('product_id', productIds),
+  ]);
 
   const lines: Array<{
     product_id: string;
@@ -716,8 +745,8 @@ export async function createAdminOrder(input: {
       business_id: ctx.businessId,
       user_id: customer.auth_user_id,
       customer_id: customer.id,
-      customer_name: customer.name,
-      mobile: customer.mobile,
+      customer_name: orderContactName,
+      mobile: orderMobile,
       delivery_address: deliveryAddress,
       pincode,
       total_amount: total,
@@ -770,14 +799,23 @@ export async function createAdminOrder(input: {
     return { error: totalsError.message };
   }
 
-  await logAdminAudit(auditCtx(ctx), {
-    action: 'order.create_admin',
-    entityType: 'order',
-    entityId: order.id,
-    summary: `Created order #${formatOrderNumber(order.order_number ?? 0)} for ${customer.name}`,
-    details: { customer_id: customer.id, item_count: lines.length },
+  const orderId = order.id as string;
+  const orderLabel = formatOrderNumber(order.order_number ?? 0);
+  const customerName = customer.name as string;
+  const customerId = customer.id as string;
+  const itemCount = lines.length;
+  const audit = auditCtx(ctx);
+  after(async () => {
+    await logAdminAudit(audit, {
+      action: 'order.create_admin',
+      entityType: 'order',
+      entityId: orderId,
+      summary: `Created order #${orderLabel} for ${customerName}`,
+      details: { customer_id: customerId, item_count: itemCount },
+    });
   });
-  revalidateCustomers(customer.id);
-  revalidatePath(`/orders/${order.id}`);
-  return { error: null, orderId: order.id };
+  revalidatePath(`/orders/${orderId}`);
+  revalidatePath('/orders');
+  revalidatePath(`/customers/${customerId}`);
+  return { error: null, orderId };
 }

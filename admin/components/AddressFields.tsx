@@ -30,11 +30,14 @@ export function AddressFields({
   value,
   onChange,
   showReceiver = true,
+  /** When true, only receiver fields are shown (saved address already chosen). */
+  hideAddressLines = false,
   compact = false,
 }: {
   value: AddressFieldsValue;
   onChange: (next: AddressFieldsValue) => void;
   showReceiver?: boolean;
+  hideAddressLines?: boolean;
   compact?: boolean;
 }) {
   const labelClass = compact ? 'mb-1 block text-xs font-medium text-stone-500' : 'mb-1 block text-sm text-stone-500';
@@ -88,91 +91,95 @@ export function AddressFields({
   return (
     <div className="relative space-y-4">
       <BrowserAddressDecoy />
-      <div className={compact ? 'grid gap-3 sm:grid-cols-2' : 'space-y-3'}>
-        <p className={`${headingClass} ${compact ? 'sm:col-span-2' : ''}`}>Add address</p>
-        <label className="block">
-          <span className={labelClass}>{ADDRESS_FIELD_COPY.house}</span>
-          <NoFillInput
-            value={value.house}
-            onChange={(event) => patch({ house: event.target.value })}
-            name="f2f_h"
-            autoComplete="off"
-            placeholder={ADDRESS_FIELD_COPY.house}
-            className={fieldClass}
-          />
-        </label>
-        <label className="block">
-          <span className={labelClass}>{ADDRESS_FIELD_COPY.area}</span>
-          <NoFillInput
-            value={value.area}
-            onChange={(event) => patch({ area: event.target.value })}
-            name="f2f_ar"
-            autoComplete="off"
-            placeholder={ADDRESS_FIELD_COPY.area}
-            className={fieldClass}
-          />
-        </label>
-        <label className="block">
-          <span className={labelClass}>{ADDRESS_FIELD_COPY.landmark}</span>
-          <NoFillInput
-            value={value.landmark}
-            onChange={(event) => patch({ landmark: event.target.value })}
-            name="f2f_lm"
-            autoComplete="off"
-            placeholder={ADDRESS_FIELD_COPY.landmark}
-            className={fieldClass}
-          />
-        </label>
-        <label className="block">
-          <span className={labelClass}>{ADDRESS_FIELD_COPY.pincode}</span>
-          <NoFillInput
-            value={value.pincode}
-            onChange={(event) => patch({ pincode: event.target.value.replace(/\D/g, '').slice(0, 6) })}
-            inputMode="numeric"
-            name="f2f_pc"
-            autoComplete="one-time-code"
-            placeholder={ADDRESS_FIELD_COPY.pincode}
-            className={fieldClass}
-          />
-        </label>
-        <label className="block">
-          <span className={labelClass}>{ADDRESS_FIELD_COPY.city}</span>
-          <NoFillInput
-            value={value.city}
-            onChange={(event) => patch({ city: event.target.value })}
-            name="f2f_ct"
-            placeholder={isValidPincode(value.pincode) ? ADDRESS_FIELD_COPY.city : 'Filled from pincode'}
-            className={fieldClass}
-          />
-        </label>
-        <div className="block">
-          <span className={labelClass}>{ADDRESS_FIELD_COPY.state}</span>
-          <div className={`${fieldClass} flex items-center bg-stone-50 text-stone-700`}>
-            {value.state || (isValidPincode(value.pincode) ? 'Looking up…' : 'Filled from pincode')}
+      {!hideAddressLines ? (
+        <>
+          <div className={compact ? 'grid gap-3 sm:grid-cols-2' : 'space-y-3'}>
+            <p className={`${headingClass} ${compact ? 'sm:col-span-2' : ''}`}>Add address</p>
+            <label className="block">
+              <span className={labelClass}>{ADDRESS_FIELD_COPY.house}</span>
+              <NoFillInput
+                value={value.house}
+                onChange={(event) => patch({ house: event.target.value })}
+                name="f2f_h"
+                autoComplete="off"
+                placeholder={ADDRESS_FIELD_COPY.house}
+                className={fieldClass}
+              />
+            </label>
+            <label className="block">
+              <span className={labelClass}>{ADDRESS_FIELD_COPY.area}</span>
+              <NoFillInput
+                value={value.area}
+                onChange={(event) => patch({ area: event.target.value })}
+                name="f2f_ar"
+                autoComplete="off"
+                placeholder={ADDRESS_FIELD_COPY.area}
+                className={fieldClass}
+              />
+            </label>
+            <label className="block">
+              <span className={labelClass}>{ADDRESS_FIELD_COPY.landmark}</span>
+              <NoFillInput
+                value={value.landmark}
+                onChange={(event) => patch({ landmark: event.target.value })}
+                name="f2f_lm"
+                autoComplete="off"
+                placeholder={ADDRESS_FIELD_COPY.landmark}
+                className={fieldClass}
+              />
+            </label>
+            <label className="block">
+              <span className={labelClass}>{ADDRESS_FIELD_COPY.pincode}</span>
+              <NoFillInput
+                value={value.pincode}
+                onChange={(event) => patch({ pincode: event.target.value.replace(/\D/g, '').slice(0, 6) })}
+                inputMode="numeric"
+                name="f2f_pc"
+                autoComplete="one-time-code"
+                placeholder={ADDRESS_FIELD_COPY.pincode}
+                className={fieldClass}
+              />
+            </label>
+            <label className="block">
+              <span className={labelClass}>{ADDRESS_FIELD_COPY.city}</span>
+              <NoFillInput
+                value={value.city}
+                onChange={(event) => patch({ city: event.target.value })}
+                name="f2f_ct"
+                placeholder={isValidPincode(value.pincode) ? ADDRESS_FIELD_COPY.city : 'Filled from pincode'}
+                className={fieldClass}
+              />
+            </label>
+            <div className="block">
+              <span className={labelClass}>{ADDRESS_FIELD_COPY.state}</span>
+              <div className={`${fieldClass} flex items-center bg-stone-50 text-stone-700`}>
+                {value.state || (isValidPincode(value.pincode) ? 'Looking up…' : 'Filled from pincode')}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <div className="space-y-2">
-        <p className={headingClass}>{ADDRESS_FIELD_COPY.label}</p>
-        <div className="flex flex-wrap gap-2">
-          {ADDRESS_LABELS.map((item) => {
-            const active = value.label === item.value;
-            return (
-              <button
-                key={item.value}
-                type="button"
-                onClick={() => patch({ label: item.value })}
-                className={`rounded-full border px-3 py-1.5 text-sm font-medium ${
-                  active ? 'border-emerald-800 bg-emerald-50 text-emerald-900' : 'border-stone-300 bg-white text-stone-700'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+          <div className="space-y-2">
+            <p className={headingClass}>{ADDRESS_FIELD_COPY.label}</p>
+            <div className="flex flex-wrap gap-2">
+              {ADDRESS_LABELS.map((item) => {
+                const active = value.label === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => patch({ label: item.value })}
+                    className={`rounded-full border px-3 py-1.5 text-sm font-medium ${
+                      active ? 'border-emerald-800 bg-emerald-50 text-emerald-900' : 'border-stone-300 bg-white text-stone-700'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      ) : null}
 
       {showReceiver ? (
         <div className={compact ? 'grid gap-3 sm:grid-cols-2' : 'space-y-3'}>

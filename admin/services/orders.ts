@@ -1,6 +1,6 @@
 import { isCommunitiesEnabled } from '@/services/business';
 import {
-  annotateOrdersWithModificationFlags,
+  annotateOrderRowsWithModificationFlags,
   loadOrderModificationSummaryForOrder,
 } from '@/services/order-modifications';
 import { getAdminSession } from '@/services/supabase/admin-session';
@@ -144,7 +144,8 @@ export async function getAllOrders(options?: { hydrateCommunity?: boolean }): Pr
 
   if (rows) {
     const hydrated = hydrate ? await hydrateOrderCommunities(supabase, businessId, rows) : rows;
-    return annotateAdminModifiedOrders(supabase, hydrated);
+    // Light annotate for list flags — avoid loading full item rows for every order.
+    return annotateOrderRowsWithModificationFlags(supabase, hydrated, businessId);
   }
 
   const fallback = await supabase
@@ -170,31 +171,7 @@ export async function getAllOrders(options?: { hydrateCommunity?: boolean }): Pr
     community_name: null,
   }));
   const hydrated = hydrate ? await hydrateOrderCommunities(supabase, businessId, mapped) : mapped;
-  return annotateAdminModifiedOrders(supabase, hydrated);
-}
-
-async function annotateAdminModifiedOrders(
-  supabase: NonNullable<Awaited<ReturnType<typeof createServerSupabaseClient>>>,
-  orders: Order[],
-): Promise<Order[]> {
-  if (orders.length === 0) {
-    return orders;
-  }
-  const ids = orders.map((order) => order.id);
-  const { data: lineItems } = await supabase
-    .from('order_items')
-    .select('order_id, product_id, product_name, product_price, quantity, subtotal, selling_type, selling_unit, pack_option_id, pack_weight_grams, weight_grams, volume_ml')
-    .in('order_id', ids);
-
-  const itemsByOrder = new Map<string, OrderItem[]>();
-  for (const row of lineItems ?? []) {
-    const list = itemsByOrder.get(row.order_id as string) ?? [];
-    list.push(row as OrderItem);
-    itemsByOrder.set(row.order_id as string, list);
-  }
-
-  const businessId = orders[0]?.business_id;
-  return annotateOrdersWithModificationFlags(supabase, orders, itemsByOrder, businessId);
+  return annotateOrderRowsWithModificationFlags(supabase, hydrated, businessId);
 }
 
 export async function getOrderById(id: string): Promise<OrderWithItems | null> {

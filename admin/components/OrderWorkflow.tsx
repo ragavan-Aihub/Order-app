@@ -2,7 +2,6 @@
 
 import { ArrowRight, Check, CheckCircle2, ExternalLink, RefreshCw, Undo2, XCircle } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 
 import { Spinner, useActionComplete } from '@/components/ActionNotice';
@@ -126,7 +125,6 @@ export function OrderWorkflow({
   pincode?: string | null;
   deliveryNotes?: string | null;
 }) {
-  const router = useRouter();
   const { complete, refreshing } = useActionComplete();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
@@ -158,22 +156,15 @@ export function OrderWorkflow({
   ) {
     setError(null);
     setBusy(true);
-    const result = await updateOrderStatus(orderId, target, options);
+    const result = await updateOrderStatus(orderId, target, {
+      ...options,
+      collectPayment: collect,
+    });
+    setBusy(false);
     if (result.error) {
-      setBusy(false);
       setError(result.error);
       return;
     }
-    if (collect) {
-      const paid = await updateOrderPayment(orderId, collect);
-      if (paid.error) {
-        setBusy(false);
-        setError(`Order saved, but the payment was not recorded: ${paid.error} Use Collect payment.`);
-        router.refresh();
-        return;
-      }
-    }
-    setBusy(false);
     complete(done);
   }
 

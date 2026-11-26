@@ -231,7 +231,16 @@ export function AdminOrderForm({
     [books, customerId],
   );
   const activeAddressId = addressId || book.find((item) => item.is_default)?.id || book[0]?.id || '';
-  const needAddressFields = creatingCustomer || differentAddress || (!!selected && book.length === 0);
+  const activeAddressPreview =
+    book.find((item) => item.id === activeAddressId) ?? book.find((item) => item.is_default) ?? book[0] ?? null;
+  const savedAddressNeedsReceiver =
+    Boolean(selected) &&
+    !creatingCustomer &&
+    !differentAddress &&
+    Boolean(activeAddressPreview) &&
+    normalizeMobile(activeAddressPreview?.mobile ?? selected?.mobile ?? '').length !== 10;
+  const needAddressFields =
+    creatingCustomer || differentAddress || (!!selected && book.length === 0) || savedAddressNeedsReceiver;
 
   const customerMatches = useMemo(() => {
     const needle = customerQuery.trim().toLowerCase();
@@ -289,25 +298,43 @@ export function AdminOrderForm({
       ? `For ${selected.name || 'customer'}`
       : 'No customer selected';
 
-  const phoneOk = normalizeMobile(mobile).length === 10;
+  const receiverPhoneOk = normalizeMobile(ship.receiverPhone).length === 10;
+  const receiverNameOk = ship.receiverName.trim().length >= 2;
   const nameOk = name.trim().length >= 2;
+  /** Delivery contact for the order — required even when customers.mobile is null (email sign-in). */
+  const deliveryContactOk = receiverNameOk && receiverPhoneOk;
   const structuredOk =
     ship.house.trim().length >= 1 &&
     ship.area.trim().length >= 2 &&
     isValidPincode(ship.pincode) &&
-    (creatingCustomer ||
-      (ship.receiverName.trim().length >= 2 && normalizeMobile(ship.receiverPhone).length === 10));
-  const savedOk = Boolean(selected) && !creatingCustomer && !differentAddress && Boolean(activeAddressId);
+    deliveryContactOk;
+  const savedAddressHasPhone =
+    Boolean(activeAddress) && normalizeMobile(activeAddress?.mobile ?? '').length === 10;
+  const savedOk =
+    Boolean(selected) &&
+    !creatingCustomer &&
+    !differentAddress &&
+    Boolean(activeAddressId) &&
+    (savedAddressHasPhone || deliveryContactOk);
   const addressOk = savedOk || structuredOk;
-  const customerOk = creatingCustomer ? nameOk && phoneOk : Boolean(selected);
+  const customerOk = creatingCustomer ? nameOk : Boolean(selected);
   const customerMissing = !customerOk;
   const addressMissing = (creatingCustomer || Boolean(selected)) && !addressOk;
   const productsMissing = lines.length === 0;
   const customerNote = creatingCustomer
-    ? [!nameOk ? 'Enter the customer name' : null, !phoneOk ? 'Enter a 10-digit phone' : null]
-        .filter(Boolean)
-        .join(' and ')
+    ? !nameOk
+      ? 'Enter the customer name'
+      : null
     : 'Select or add a customer';
+  const addressNote = creatingCustomer
+    ? !structuredOk
+      ? 'Add house, area, pincode and a 10-digit receiver phone'
+      : null
+    : !addressOk
+      ? savedOk === false && Boolean(activeAddressId) && !savedAddressHasPhone && !deliveryContactOk
+        ? 'Add a 10-digit receiver phone for this delivery'
+        : 'Add house, area, pincode and receiver details'
+      : null;
   const showCustomerIssue = attempted && (customerMissing || addressMissing);
   const showProductsIssue = attempted && productsMissing;
 
@@ -523,9 +550,14 @@ export function AdminOrderForm({
       return { id: customerId, addressId: activeAddressId || undefined };
     }
 
+    const accountMobile = normalizeMobile(mobile);
+    const deliveryMobile = normalizeMobile(ship.receiverPhone);
+    const deliveryName = ship.receiverName.trim() || name.trim();
     const result = await createCustomer({
       name,
-      mobile,
+      mobile: accountMobile.length === 10 ? accountMobile : undefined,
+      receiverName: deliveryName,
+      receiverMobile: deliveryMobile.length === 10 ? deliveryMobile : undefined,
       house: ship.house,
       address: ship.area,
       locality: ship.landmark,
@@ -538,8 +570,8 @@ export function AdminOrderForm({
       return { error: 'Could not save the customer address. Please try again.' };
     }
     if (result.error || !result.id) {
-      if (result.error?.toLowerCase().includes('already exists')) {
-        const match = await findCustomerByMobile(mobile);
+      if (result.error?.toLowerCase().includes('already exists') && accountMobile.length === 10) {
+        const match = await findCustomerByMobile(accountMobile);
         if (match.customer) {
           setDuplicate(mergeFoundCustomer(match.customer));
           return { error: '' };
@@ -551,7 +583,7 @@ export function AdminOrderForm({
     const created: CustomerOption = {
       id: result.id,
       name: name.trim(),
-      mobile: normalizeMobile(mobile),
+      mobile: accountMobile.length === 10 ? accountMobile : null,
       source: ADMIN_CUSTOMER_SOURCE,
       orderCount: 0,
       defaultAddress: composeAddressLine(ship.house, ship.area, ship.landmark, ship.city, ship.state) || null,
@@ -564,8 +596,8 @@ export function AdminOrderForm({
           user_id: null,
           customer_id: result.id!,
           label: 'home',
-          name: created.name ?? '',
-          mobile: created.mobile ?? '',
+          name: deliveryName,
+          mobile: deliveryMobile.length === 10 ? deliveryMobile : accountMobile,
           alt_mobile: null,
           house: ship.house.trim() || null,
           locality: ship.landmark.trim() || null,
@@ -655,10 +687,43 @@ export function AdminOrderForm({
     }
 
     const useTypedAddress = creatingCustomer || differentAddress || !customer.addressId;
+    const savedAddr = !useTypedAddress
+      ? book.find((item) => item.id === customer.addressId) ?? activeAddress
+      : null;
+    const contactName =
+      ship.receiverName.trim() ||
+      savedAddr?.name?.trim() ||
+      selected?.name?.trim() ||
+      name.trim();
+    const contactMobile =
+      normalizeMobile(ship.receiverPhone) ||
+      normalizeMobile(savedAddr?.mobile ?? '') ||
+      normalizeMobile(selected?.mobile ?? '') ||
+      normalizeMobile(mobile);
+    if (contactName.length < 2) {
+      setSubmitting(false);
+      if (customer.created) {
+        await rollbackNewCustomer(customer.id);
+      }
+      setError('Enter the receiver name for this delivery.');
+      return;
+    }
+    if (contactMobile.length !== 10) {
+      setSubmitting(false);
+      if (customer.created) {
+        await rollbackNewCustomer(customer.id);
+      }
+      setError('Enter a 10-digit mobile number for this delivery (receiver phone).');
+      customerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
     let result: Awaited<ReturnType<typeof createAdminOrder>>;
     try {
       result = await createAdminOrder({
         customerId: customer.id,
+        contactName,
+        contactMobile,
         addressId: useTypedAddress ? undefined : customer.addressId,
         house: useTypedAddress ? ship.house : undefined,
         area: useTypedAddress ? ship.area : undefined,
@@ -746,7 +811,9 @@ export function AdminOrderForm({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <p className="font-semibold text-stone-900">{name.trim()}</p>
-                      <p className="text-sm tabular-nums text-stone-600">{normalizeMobile(mobile)}</p>
+                      <p className="text-sm tabular-nums text-stone-600">
+                        {normalizeMobile(ship.receiverPhone) || normalizeMobile(mobile) || 'No account phone'}
+                      </p>
                     </div>
                     <p className="mt-0.5 text-xs text-stone-400">
                       <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800">New</span>
@@ -782,7 +849,9 @@ export function AdminOrderForm({
                     />
                   </label>
                   <label className="block">
-                    <span className={labelClass}>Phone</span>
+                    <span className={labelClass}>
+                      Account phone <span className="font-normal text-stone-400">(optional)</span>
+                    </span>
                     <NoFillInput
                       value={mobile}
                       onChange={(event) => {
@@ -792,17 +861,18 @@ export function AdminOrderForm({
                       inputMode="numeric"
                       name="cust-ph"
                       className={`${fieldClass} tabular-nums`}
+                      placeholder="Leave blank for email-only customers"
                     />
                   </label>
                 </div>
                 <div className="border-t border-stone-100 pt-4">
-                  <AddressFields compact value={ship} onChange={setShip} showReceiver={false} />
+                  <AddressFields compact value={ship} onChange={setShip} showReceiver />
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     onClick={() => setDraftSaved(true)}
-                    disabled={!(nameOk && phoneOk && structuredOk) || Boolean(duplicate)}
+                    disabled={!(nameOk && structuredOk) || Boolean(duplicate)}
                     className="inline-flex min-h-10 items-center rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
                   >
                     Deliver to this address
@@ -845,7 +915,7 @@ export function AdminOrderForm({
                           >
                             <span className="truncate font-medium text-stone-900">{person.name || 'Customer'}</span>
                             <span className="shrink-0 text-xs tabular-nums text-stone-500">
-                              {person.mobile} · {person.orderCount} orders
+                              {person.mobile || 'No phone'} · {person.orderCount} orders
                             </span>
                           </button>
                         </li>
@@ -875,7 +945,9 @@ export function AdminOrderForm({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <p className="font-semibold text-stone-900">{selected.name || 'Customer'}</p>
-                      <p className="text-sm tabular-nums text-stone-600">{selected.mobile}</p>
+                      <p className="text-sm tabular-nums text-stone-600">
+                        {selected.mobile || 'No account phone'}
+                      </p>
                     </div>
                     <p className="mt-0.5 text-xs text-stone-400">
                       {customerSourceLabel(selected.source)} · {selected.orderCount} orders
@@ -920,7 +992,13 @@ export function AdminOrderForm({
                   ) : null}
 
                   {needAddressFields ? (
-                    <AddressFields compact value={ship} onChange={setShip} showReceiver={!creatingCustomer} />
+                    <AddressFields
+                      compact
+                      value={ship}
+                      onChange={setShip}
+                      showReceiver
+                      hideAddressLines={savedAddressNeedsReceiver && !differentAddress && book.length > 0}
+                    />
                   ) : null}
 
                   {book.length > 0 ? (
@@ -953,11 +1031,9 @@ export function AdminOrderForm({
                 <MissingNote>{customerNote}</MissingNote>
               </div>
             ) : null}
-            {attempted && addressMissing ? (
+            {attempted && addressMissing && addressNote ? (
               <div className="mt-3">
-                <MissingNote>
-                  {creatingCustomer ? 'Add house, area and pincode' : 'Add house, area, pincode and receiver details'}
-                </MissingNote>
+                <MissingNote>{addressNote}</MissingNote>
               </div>
             ) : null}
           </section>

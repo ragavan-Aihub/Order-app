@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 
 import { isSupabaseConfigured } from '@/config/env';
 import { notifyOrderStatusPush } from '@/lib/order-status-push';
@@ -9,11 +10,10 @@ import { createServerSupabaseClient } from '@/services/supabase/server';
 import { NEXT_STATUSES, ORDER_STATUSES, type OrderStatus, type PaymentMethod } from '@/types/order';
 import { formatOrderNumber } from '@/utils/format';
 
+/** Keep revalidation tight — status/invoice save should not rebuild dashboard + customers. */
 function revalidateOrder(orderId: string) {
-  revalidatePath('/');
-  revalidatePath('/orders');
   revalidatePath(`/orders/${orderId}`);
-  revalidatePath('/customers');
+  revalidatePath('/orders');
 }
 
 const INVOICE_REQUIRED_MESSAGE = 'Prepare and save the invoice before marking this order packed.';
@@ -21,7 +21,12 @@ const INVOICE_REQUIRED_MESSAGE = 'Prepare and save the invoice before marking th
 export async function updateOrderStatus(
   orderId: string,
   status: OrderStatus,
-  options?: { mode?: 'normal' | 'correct'; cancelReason?: string | null },
+  options?: {
+    mode?: 'normal' | 'correct';
+    cancelReason?: string | null;
+    /** Collect payment in the same round-trip when advancing to delivered. */
+    collectPayment?: 'cash' | 'upi';
+  },
 ): Promise<{ error: string | null }> {
   if (!ORDER_STATUSES.some((item) => item.value === status)) {
     return { error: 'Invalid status.' };
@@ -30,6 +35,14 @@ export async function updateOrderStatus(
   const cancelReason = options?.cancelReason?.trim() || null;
   if (status === 'cancelled' && !cancelReason) {
     return { error: 'Choose a cancellation reason.' };
+  }
+
+  const collectPayment = options?.collectPayment;
+  if (collectPayment && collectPayment !== 'cash' && collectPayment !== 'upi') {
+    return { error: 'Choose Cash or UPI.' };
+  }
+  if (collectPayment && status !== 'delivered') {
+    return { error: 'Payment can only be collected when marking delivered.' };
   }
 
   if (!isSupabaseConfigured) {
@@ -100,6 +113,7 @@ export async function updateOrderStatus(
       status,
       cancel_reason: status === 'cancelled' ? cancelReason : null,
       refund_status: refundStatus,
+      ...(collectPayment ? { payment_method: collectPayment } : {}),
     })
     .eq('id', orderId)
     .eq('business_id', profile.business_id)
@@ -117,21 +131,31 @@ export async function updateOrderStatus(
   }
 
   revalidateOrder(orderId);
-  await notifyOrderStatusPush(orderId, status, session.access_token);
   const orderLabel = formatOrderNumber(current.order_number ?? 0);
-  await logAdminAudit(
-    { supabase, businessId: profile.business_id, adminUserId: user.id },
-    {
-      action: options?.mode === 'correct' ? 'order.status_correct' : 'order.status_update',
-      entityType: 'order',
-      entityId: orderId,
-      summary:
-        options?.mode === 'correct'
-          ? `Order #${orderLabel} status corrected to ${status}`
-          : `Order #${orderLabel} → ${status}`,
-      details: { from: currentStatus, to: status, cancel_reason: cancelReason },
-    },
-  );
+  const accessToken = session.access_token;
+  const businessId = profile.business_id;
+  const adminUserId = user.id;
+  after(async () => {
+    await notifyOrderStatusPush(orderId, status, accessToken);
+    await logAdminAudit(
+      { supabase, businessId, adminUserId },
+      {
+        action: options?.mode === 'correct' ? 'order.status_correct' : 'order.status_update',
+        entityType: 'order',
+        entityId: orderId,
+        summary:
+          options?.mode === 'correct'
+            ? `Order #${orderLabel} status corrected to ${status}`
+            : `Order #${orderLabel} → ${status}`,
+        details: {
+          from: currentStatus,
+          to: status,
+          cancel_reason: cancelReason,
+          ...(collectPayment ? { payment_method: collectPayment } : {}),
+        },
+      },
+    );
+  });
   return { error: null };
 }
 
@@ -206,16 +230,22 @@ export async function updateOrderPayment(
   }
 
   revalidateOrder(orderId);
-  await logAdminAudit(
-    { supabase, businessId: profile.business_id, adminUserId: user.id },
-    {
-      action: 'order.payment_update',
-      entityType: 'order',
-      entityId: orderId,
-      summary: `Order #${formatOrderNumber(current.order_number ?? 0)} payment → ${paymentMethod}`,
-      details: { from: current.payment_method, to: paymentMethod },
-    },
-  );
+  const businessId = profile.business_id;
+  const adminUserId = user.id;
+  const fromMethod = current.payment_method;
+  const orderLabel = formatOrderNumber(current.order_number ?? 0);
+  after(async () => {
+    await logAdminAudit(
+      { supabase, businessId, adminUserId },
+      {
+        action: 'order.payment_update',
+        entityType: 'order',
+        entityId: orderId,
+        summary: `Order #${orderLabel} payment → ${paymentMethod}`,
+        details: { from: fromMethod, to: paymentMethod },
+      },
+    );
+  });
   return { error: null };
 }
 
@@ -282,15 +312,20 @@ export async function updateOrderRefund(orderId: string): Promise<{ error: strin
   }
 
   revalidateOrder(orderId);
-  await logAdminAudit(
-    { supabase, businessId: profile.business_id, adminUserId: user.id },
-    {
-      action: 'order.refund_marked',
-      entityType: 'order',
-      entityId: orderId,
-      summary: `Order #${formatOrderNumber(current.order_number ?? 0)} marked refunded`,
-    },
-  );
+  const businessId = profile.business_id;
+  const adminUserId = user.id;
+  const orderLabel = formatOrderNumber(current.order_number ?? 0);
+  after(async () => {
+    await logAdminAudit(
+      { supabase, businessId, adminUserId },
+      {
+        action: 'order.refund_marked',
+        entityType: 'order',
+        entityId: orderId,
+        summary: `Order #${orderLabel} marked refunded`,
+      },
+    );
+  });
   return { error: null };
 }
 

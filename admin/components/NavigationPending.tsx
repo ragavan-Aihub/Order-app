@@ -11,8 +11,6 @@ import {
   type ReactNode,
 } from 'react';
 
-import { Spinner } from '@/components/ActionNotice';
-
 type NavigationPendingContextValue = {
   pending: boolean;
   start: (href: string) => void;
@@ -108,24 +106,14 @@ export function NavigationPendingOverlay() {
     return null;
   }
   return (
-    <>
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-1 overflow-hidden bg-emerald-100">
-        <div className="h-full w-1/3 animate-[navprogress_1s_ease-in-out_infinite] rounded-full bg-emerald-600" />
-      </div>
-      <div
-        className="fixed inset-0 z-[55] flex items-center justify-center bg-stone-900/25 backdrop-blur-[2px]"
-        role="status"
-        aria-live="polite"
-        aria-busy="true"
-      >
-        <div className="flex items-center gap-3 rounded-xl border border-stone-200 bg-white px-5 py-4 shadow-lg">
-          <Spinner size={22} />
-          <div>
-            <p className="text-base font-semibold text-stone-900">Opening…</p>
-            <p className="text-sm text-stone-600">This can take a few seconds.</p>
-          </div>
-        </div>
-      </div>
-    </>
+    <div
+      className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-1 overflow-hidden bg-emerald-100"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      aria-label="Opening page"
+    >
+      <div className="h-full w-1/3 animate-[navprogress_1s_ease-in-out_infinite] rounded-full bg-emerald-600" />
+    </div>
   );
 }

@@ -28,24 +28,19 @@ type ActionCompleteContextValue = {
 
 const ActionCompleteContext = createContext<ActionCompleteContextValue | null>(null);
 
-function RefreshPendingOverlay({ pending }: { pending: boolean }) {
+function RefreshPendingBar({ pending }: { pending: boolean }) {
   if (!pending) {
     return null;
   }
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-stone-900/25 backdrop-blur-[2px]"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[70] h-1 overflow-hidden bg-emerald-100"
       role="status"
       aria-live="polite"
       aria-busy="true"
+      aria-label="Updating"
     >
-      <div className="flex items-center gap-3 rounded-xl border border-stone-200 bg-white px-5 py-4 shadow-lg">
-        <Spinner size={22} />
-        <div>
-          <p className="text-base font-semibold text-stone-900">Updating…</p>
-          <p className="text-sm text-stone-600">This can take a few seconds.</p>
-        </div>
-      </div>
+      <div className="h-full w-1/3 animate-[navprogress_1s_ease-in-out_infinite] rounded-full bg-emerald-600" />
     </div>
   );
 }
@@ -56,7 +51,6 @@ export function ActionNoticeProvider({ children }: { children: ReactNode }) {
   const nextId = useRef(0);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const [refreshing, startTransition] = useTransition();
-  const queued = useRef<string | null>(null);
 
   const dismiss = useCallback((id: number) => {
     const timer = timers.current.get(id);
@@ -85,22 +79,15 @@ export function ActionNoticeProvider({ children }: { children: ReactNode }) {
     return () => pending.forEach((timer) => clearTimeout(timer));
   }, []);
 
-  useEffect(() => {
-    if (!refreshing && queued.current) {
-      const message = queued.current;
-      queued.current = null;
-      show(message);
-    }
-  }, [refreshing, show]);
-
   const complete = useCallback(
     (message: string) => {
-      queued.current = message;
+      // Toast immediately — don't wait for router.refresh() to finish.
+      show(message);
       startTransition(() => {
         router.refresh();
       });
     },
-    [router],
+    [router, show],
   );
 
   const completeValue = useMemo(() => ({ complete, refreshing }), [complete, refreshing]);
@@ -109,7 +96,7 @@ export function ActionNoticeProvider({ children }: { children: ReactNode }) {
     <NoticeContext.Provider value={show}>
       <ActionCompleteContext.Provider value={completeValue}>
         {children}
-        <RefreshPendingOverlay pending={refreshing} />
+        <RefreshPendingBar pending={refreshing} />
         <div
           role="status"
           aria-live="polite"

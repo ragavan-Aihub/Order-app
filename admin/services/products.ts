@@ -41,9 +41,14 @@ async function attachTransacted(
     return products;
   }
   const used = new Set<string>();
+  const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += 100) {
-    const chunk = ids.slice(i, i + 100);
-    const { data } = await supabase.from('order_items').select('product_id').in('product_id', chunk);
+    chunks.push(ids.slice(i, i + 100));
+  }
+  const results = await Promise.all(
+    chunks.map((chunk) => supabase.from('order_items').select('product_id').in('product_id', chunk)),
+  );
+  for (const { data } of results) {
     for (const row of data ?? []) {
       if (row.product_id) {
         used.add(row.product_id);
@@ -94,10 +99,7 @@ export async function getAllProducts(options?: GetAllProductsOptions): Promise<P
           ? row.selling_type
           : 'quantity',
     })));
-    const withOptions = await attachVolumeOptions(
-      supabase,
-      await attachWeightOptions(supabase, await attachPacks(supabase, named)),
-    );
+    const withOptions = await attachProductOptions(supabase, named);
     return includeTransacted ? attachTransacted(supabase, withOptions) : withOptions;
   }
 
@@ -115,7 +117,7 @@ export async function getAllProducts(options?: GetAllProductsOptions): Promise<P
   return includeTransacted ? attachTransacted(supabase, mapped) : mapped;
 }
 
-async function attachPacks(
+async function attachProductOptions(
   supabase: NonNullable<Awaited<ReturnType<typeof createServerSupabaseClient>>>,
   products: Product[],
 ): Promise<Product[]> {
@@ -123,14 +125,46 @@ async function attachPacks(
   if (ids.length === 0) {
     return products;
   }
-  const { data } = await supabase
-    .from('product_pack_options')
-    .select('id, product_id, weight_grams, selling_price, is_active, display_order')
-    .in('product_id', ids)
-    .order('display_order', { ascending: true });
-  const byProduct = new Map<string, NonNullable<Product['packs']>>();
-  for (const row of data ?? []) {
-    const list = byProduct.get(row.product_id) ?? [];
+  const kgIds = products.filter((product) => product.selling_type === 'kg').map((product) => product.id);
+  const literIds = products.filter((product) => product.selling_type === 'liter').map((product) => product.id);
+
+  const [packsResult, weightsResult, volumesResult] = await Promise.all([
+    supabase
+      .from('product_pack_options')
+      .select('id, product_id, weight_grams, selling_price, is_active, display_order')
+      .in('product_id', ids)
+      .order('display_order', { ascending: true }),
+    kgIds.length > 0
+      ? supabase
+          .from('product_weight_options')
+          .select('id, product_id, weight_grams, is_active, display_order')
+          .in('product_id', kgIds)
+          .order('display_order', { ascending: true })
+      : Promise.resolve({ data: [] as Array<{
+          id: string;
+          product_id: string;
+          weight_grams: number;
+          is_active: boolean;
+          display_order: number;
+        }> }),
+    literIds.length > 0
+      ? supabase
+          .from('product_volume_options')
+          .select('id, product_id, volume_ml, is_active, display_order')
+          .in('product_id', literIds)
+          .order('display_order', { ascending: true })
+      : Promise.resolve({ data: [] as Array<{
+          id: string;
+          product_id: string;
+          volume_ml: number;
+          is_active: boolean;
+          display_order: number;
+        }> }),
+  ]);
+
+  const packsByProduct = new Map<string, NonNullable<Product['packs']>>();
+  for (const row of packsResult.data ?? []) {
+    const list = packsByProduct.get(row.product_id) ?? [];
     list.push({
       id: row.id,
       product_id: row.product_id,
@@ -139,30 +173,12 @@ async function attachPacks(
       is_active: Boolean(row.is_active),
       display_order: Number(row.display_order) || 0,
     });
-    byProduct.set(row.product_id, list);
+    packsByProduct.set(row.product_id, list);
   }
-  return products.map((product) => ({
-    ...product,
-    packs: byProduct.get(product.id) ?? [],
-  }));
-}
 
-async function attachWeightOptions(
-  supabase: NonNullable<Awaited<ReturnType<typeof createServerSupabaseClient>>>,
-  products: Product[],
-): Promise<Product[]> {
-  const ids = products.filter((product) => product.selling_type === 'kg').map((product) => product.id);
-  if (ids.length === 0) {
-    return products;
-  }
-  const { data } = await supabase
-    .from('product_weight_options')
-    .select('id, product_id, weight_grams, is_active, display_order')
-    .in('product_id', ids)
-    .order('display_order', { ascending: true });
-  const byProduct = new Map<string, NonNullable<Product['weightOptions']>>();
-  for (const row of data ?? []) {
-    const list = byProduct.get(row.product_id) ?? [];
+  const weightsByProduct = new Map<string, NonNullable<Product['weightOptions']>>();
+  for (const row of weightsResult.data ?? []) {
+    const list = weightsByProduct.get(row.product_id) ?? [];
     list.push({
       id: row.id,
       product_id: row.product_id,
@@ -170,30 +186,12 @@ async function attachWeightOptions(
       is_active: Boolean(row.is_active),
       display_order: Number(row.display_order) || 0,
     });
-    byProduct.set(row.product_id, list);
+    weightsByProduct.set(row.product_id, list);
   }
-  return products.map((product) => ({
-    ...product,
-    weightOptions: byProduct.get(product.id) ?? [],
-  }));
-}
 
-async function attachVolumeOptions(
-  supabase: NonNullable<Awaited<ReturnType<typeof createServerSupabaseClient>>>,
-  products: Product[],
-): Promise<Product[]> {
-  const ids = products.filter((product) => product.selling_type === 'liter').map((product) => product.id);
-  if (ids.length === 0) {
-    return products;
-  }
-  const { data } = await supabase
-    .from('product_volume_options')
-    .select('id, product_id, volume_ml, is_active, display_order')
-    .in('product_id', ids)
-    .order('display_order', { ascending: true });
-  const byProduct = new Map<string, NonNullable<Product['volumeOptions']>>();
-  for (const row of data ?? []) {
-    const list = byProduct.get(row.product_id) ?? [];
+  const volumesByProduct = new Map<string, NonNullable<Product['volumeOptions']>>();
+  for (const row of volumesResult.data ?? []) {
+    const list = volumesByProduct.get(row.product_id) ?? [];
     list.push({
       id: row.id,
       product_id: row.product_id,
@@ -201,17 +199,56 @@ async function attachVolumeOptions(
       is_active: Boolean(row.is_active),
       display_order: Number(row.display_order) || 0,
     });
-    byProduct.set(row.product_id, list);
+    volumesByProduct.set(row.product_id, list);
   }
+
   return products.map((product) => ({
     ...product,
-    volumeOptions: byProduct.get(product.id) ?? [],
+    packs: packsByProduct.get(product.id) ?? [],
+    weightOptions: weightsByProduct.get(product.id) ?? [],
+    volumeOptions: volumesByProduct.get(product.id) ?? [],
   }));
 }
 
 export async function getProductById(id: string): Promise<Product | null> {
-  const products = await getAllProducts();
-  return products.find((product) => product.id === id) ?? null;
+  if (!isSupabaseConfigured) {
+    return MOCK_PRODUCTS.find((product) => product.id === id) ?? null;
+  }
+
+  const session = await getAdminSession();
+  if ('error' in session || !session.profile.business_id) {
+    return null;
+  }
+
+  const supabase = await createServerSupabaseClient();
+  if (!supabase) {
+    return null;
+  }
+
+  const businessId = session.profile.business_id;
+  const { data, error } = await supabase
+    .from('products')
+    .select(PRODUCT_COLUMNS)
+    .eq('business_id', businessId)
+    .eq('id', id)
+    .maybeSingle();
+
+  if (error || !data) {
+    return null;
+  }
+
+  const base: Product = {
+    ...(data as Product),
+    active: data.active !== false,
+    selling_type:
+      data.selling_type === 'kg' || data.selling_type === 'liter' || data.selling_type === 'fixed_pack'
+        ? data.selling_type
+        : 'quantity',
+  };
+  const [named] = await attachCategoryNames(supabase, businessId, [base]);
+  const [withOptions] = await attachProductOptions(supabase, [named]);
+  const [withTransacted] = await attachTransacted(supabase, [withOptions]);
+  return withTransacted;
 }
 
 export { MOCK_BUSINESS_ID };
