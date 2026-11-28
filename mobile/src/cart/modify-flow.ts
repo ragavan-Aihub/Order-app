@@ -9,7 +9,7 @@ import {
 } from '@/cart/modify-order';
 import { openOrderCartMessage, selectAddressForOrder } from '@/cart/open-cart-guard';
 import { isOrderShopModified } from '@/order-modifications/shop-modified';
-import { getMyOrderById, getOrderModifications } from '@/services/orders';
+import { checkOrderEditable, getMyOrderById, getOrderModifications } from '@/services/orders';
 import {
   canModifyOrder,
   isOpenOrderStatus,
@@ -20,6 +20,13 @@ import {
   type OrderWithItems,
 } from '@/types/order';
 import { formatOrderNumber } from '@/utils/format';
+
+type ModifyOptions = {
+  skipConfirm?: boolean;
+  additions?: CartItem[];
+  /** Clear stale open-order cache when the server says this order is no longer editable. */
+  onClosed?: (orderId: string) => void;
+};
 
 let modifyLock = false;
 let modifyLockAt = 0;
@@ -139,10 +146,24 @@ function enterModifyOrder(
   order: Order | OrderWithItems,
   beginEditOrder: BeginEditOrder,
   additions?: CartItem[],
+  onClosed?: (orderId: string) => void,
 ) {
   if (!tryLockModify() && !additions?.length) {
     return;
   }
+
+  const rejectIfClosed = (fresh: Order | OrderWithItems | null | undefined) => {
+    const current = fresh ?? order;
+    if (canModifyOrder(current) && isOpenOrderStatus(current.status)) {
+      return false;
+    }
+    onClosed?.(order.id);
+    alertModifyDiscarded(
+      (current.status as OrderStatus) ?? null,
+      current.order_number ?? null,
+    );
+    return true;
+  };
 
   const snapshot = orderWithItems(order);
   if (snapshot) {
@@ -150,6 +171,9 @@ function enterModifyOrder(
     if (instant.length) {
       void getMyOrderById(order.id)
         .then((fresh) => {
+          if (rejectIfClosed(fresh)) {
+            return;
+          }
           openCartForEdit(fresh ?? order, instant, beginEditOrder, additions);
           backgroundEnrichEdit(snapshot, beginEditOrder, additions);
         })
@@ -169,6 +193,9 @@ function enterModifyOrder(
       }
       await selectAddressForOrder(order).catch(() => undefined);
       const fresh = (await getMyOrderById(order.id)) ?? order;
+      if (rejectIfClosed(fresh)) {
+        return;
+      }
       openCartForEdit(fresh, next, beginEditOrder, additions);
     })
     .catch((error) => {
@@ -182,11 +209,22 @@ function enterModifyOrder(
     .finally(unlockModify);
 }
 
-async function canEnterCustomerModify(order: Order | OrderWithItems): Promise<boolean> {
+async function canEnterCustomerModify(
+  order: Order | OrderWithItems,
+  onClosed?: (orderId: string) => void,
+): Promise<boolean> {
+  const check = await checkOrderEditable(order.id);
+  if (check.state === 'closed') {
+    onClosed?.(order.id);
+    alertModifyDiscarded(check.status, check.orderNumber);
+    return false;
+  }
+
   if (!canModifyOrder(order)) {
     if (isOpenOrderStatus(order.status)) {
       alertUpdateLimit(order.status);
     } else {
+      onClosed?.(order.id);
       showAppDialog({
         title: 'Cannot modify',
         message: 'This order can no longer be changed.',
@@ -219,15 +257,15 @@ async function canEnterCustomerModify(order: Order | OrderWithItems): Promise<bo
 export function goModifyOrder(
   order: Order | OrderWithItems,
   beginEditOrder: BeginEditOrder,
-  options?: { skipConfirm?: boolean; additions?: CartItem[] },
+  options?: ModifyOptions,
 ) {
-  void canEnterCustomerModify(order).then((allowed) => {
+  void canEnterCustomerModify(order, options?.onClosed).then((allowed) => {
     if (!allowed) {
       return;
     }
 
     if (options?.skipConfirm) {
-      enterModifyOrder(order, beginEditOrder, options.additions);
+      enterModifyOrder(order, beginEditOrder, options.additions, options.onClosed);
       return;
     }
 
@@ -244,7 +282,7 @@ export function goModifyOrder(
         {
           label: 'Modify order',
           onPress: () => {
-            enterModifyOrder(order, beginEditOrder, options?.additions);
+            enterModifyOrder(order, beginEditOrder, options?.additions, options?.onClosed);
           },
         },
       ],

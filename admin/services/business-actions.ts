@@ -36,6 +36,8 @@ export async function updateBusinessInfo(input: {
   phone: string;
   email: string;
   address: string;
+  /** Optional 15-character GSTIN. Empty clears it. */
+  gstin?: string;
   description: string;
 }): Promise<{ error: string | null }> {
   const ctx = await requireAdminAuditContext();
@@ -51,6 +53,12 @@ export async function updateBusinessInfo(input: {
     return { error: 'Business name is required.' };
   }
 
+  const gstinRaw = (input.gstin ?? '').trim().toUpperCase();
+  const gstin = gstinRaw || null;
+  if (gstin && (gstin.length !== 15 || !/^[0-9A-Z]{15}$/.test(gstin))) {
+    return { error: 'GSTIN must be exactly 15 letters or digits, or leave it blank.' };
+  }
+
   const { error } = await ctx.supabase
     .from('businesses')
     .update({
@@ -58,6 +66,7 @@ export async function updateBusinessInfo(input: {
       phone: input.phone.trim(),
       email: input.email.trim() || null,
       address: input.address.trim() || null,
+      gstin,
       description: input.description.trim() || null,
     })
     .eq('id', ctx.businessId);
@@ -146,7 +155,7 @@ export async function updatePrintSettings(input: {
     action: 'business.print_settings_update',
     entityType: 'business',
     entityId: ctx.businessId,
-    summary: `Print settings saved (default ${settings.defaultFormat}, ${settings.thermalWidthMm}mm)`,
+    summary: `Print settings saved (default printer ${settings.defaultFormat}, ${settings.thermalWidthInch} inch)`,
   });
 
   revalidatePath('/settings/print');

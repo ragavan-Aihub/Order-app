@@ -58,6 +58,7 @@ export type Order = {
   total_amount: number;
   delivery_charge?: number | null;
   delivery_charge_listed?: number | null;
+  delivery_charge_waived?: boolean | null;
   status: OrderStatus;
   payment_method: PaymentMethod;
   cancel_reason: string | null;

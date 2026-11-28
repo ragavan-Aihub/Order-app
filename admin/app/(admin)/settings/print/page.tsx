@@ -19,8 +19,8 @@ export default async function PrintSettingsPage() {
       <div>
         <h1 className="text-2xl font-bold md:text-3xl">Print settings</h1>
         <p className="mt-1 max-w-2xl text-stone-600">
-          Default receipt design for A4 and thermal printers. Start from the market-standard layout, then
-          turn fields on or off by section.
+          Pick your default printer once, then turn receipt fields on or off. Printing always uses that
+          printer layout — no format choice at print time.
         </p>
       </div>
       <PrintSettingsForm business={business} />

@@ -1,14 +1,13 @@
 'use client';
 
 import { ChevronDown, Plus, Search, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { Spinner, useActionComplete } from '@/components/ActionNotice';
-import { AdminOrderItemsTable } from '@/components/AdminOrderItemsTable';
+import { AdminOrderItemsTable, OrderTotalsFooter } from '@/components/AdminOrderItemsTable';
 import { AdminQtyStepper } from '@/components/AdminQtyStepper';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { PrintReceiptDialog } from '@/components/PrintReceiptDialog';
 import { TableScroll } from '@/components/TableScroll';
 import { VariantOptionCard, VariantOptionRow } from '@/components/VariantOptionCard';
 import {
@@ -25,8 +24,14 @@ import {
   volumeOptionPrice,
   weightOptionPrice,
 } from '@/lib/selling-units';
-import { markAdminInvoicePrepared, replaceAdminOrderItems, revertAdminOrderToPlaced } from '@/services/order-actions';
-import { getOrderReceiptPrintData } from '@/services/receipt-print-data';
+import { computeDeliveryBreakdown } from '@/lib/delivery-charge';
+import {
+  markAdminInvoicePrepared,
+  replaceAdminOrderItems,
+  restoreOrderDelivery,
+  revertAdminOrderToPlaced,
+  waiveOrderDelivery,
+} from '@/services/order-actions';
 import {
   isPaymentCollected,
   type OrderItem,
@@ -127,6 +132,12 @@ export function AdminOrderModifyPanel({
   revertTargetTotal,
   relaxProductValidation = false,
   invoicePrepared = false,
+  deliveryCharge = null,
+  deliveryChargeListed = null,
+  deliveryWaived = false,
+  freeDeliveryMinOrder = 0,
+  onEditingChange,
+  onInvoiceSaved,
 }: {
   orderId: string;
   status: OrderStatus;
@@ -147,6 +158,13 @@ export function AdminOrderModifyPanel({
   revertTargetTotal?: number;
   relaxProductValidation?: boolean;
   invoicePrepared?: boolean;
+  deliveryCharge?: number | null;
+  deliveryChargeListed?: number | null;
+  deliveryWaived?: boolean;
+  freeDeliveryMinOrder?: number;
+  onEditingChange?: (editing: boolean) => void;
+  /** Parent owns the print dialog so it survives panel remount after refresh. */
+  onInvoiceSaved?: (kind: 'prepare' | 'modify') => void | Promise<void>;
 }) {
   const router = useRouter();
   const { complete, refreshing } = useActionComplete();
@@ -156,18 +174,36 @@ export function AdminOrderModifyPanel({
   const baseline = useMemo(() => linesFromOrderItems(originalItems), [originalItems]);
   const [editing, setEditing] = useState(false);
   const [lines, setLines] = useState<Line[]>(() => linesFromOrderItems(originalItems));
+
+  useEffect(() => {
+    onEditingChange?.(editing);
+    return () => onEditingChange?.(false);
+  }, [editing, onEditingChange]);
   const [query, setQuery] = useState('');
   const [reason, setReason] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [modifyEntryOpen, setModifyEntryOpen] = useState(false);
   const [revertOpen, setRevertOpen] = useState(false);
-  const [printPromptOpen, setPrintPromptOpen] = useState(false);
-  const [autoPrintDefault, setAutoPrintDefault] = useState(false);
+  const [waiveOpen, setWaiveOpen] = useState(false);
+  const [restoreDeliveryOpen, setRestoreDeliveryOpen] = useState(false);
+  const [deliveryReason, setDeliveryReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(itemsRevision);
   const [variantRowId, setVariantRowId] = useState<string | null>(null);
   const working = busy || refreshing;
+
+  // Keep optimistic lock in sync after refresh / remount. Prepare-invoice does not bump
+  // items_revision on the server — never invent a higher local revision.
+  useEffect(() => {
+    setRevision(itemsRevision);
+  }, [itemsRevision]);
+
+  useEffect(() => {
+    if (!editing) {
+      setLines(linesFromOrderItems(originalItems));
+    }
+  }, [editing, originalItems]);
 
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const orderItemByProductId = useMemo(() => {
@@ -270,7 +306,15 @@ export function AdminOrderModifyPanel({
   }, [baseline, lines, orderItemByProductId, originalItems, productById]);
 
   const pendingSize = resolved.find(lineMissingSize) ?? null;
-  const previewTotal = resolved.reduce((sum, line) => sum + line.subtotal, 0);
+  const previewItemsSubtotal = resolved.reduce((sum, line) => sum + line.subtotal, 0);
+  const previewDelivery = computeDeliveryBreakdown(previewItemsSubtotal, {
+    delivery_charge: deliveryChargeListed ?? deliveryCharge,
+    free_delivery_min_order: freeDeliveryMinOrder,
+  });
+  // Above threshold → free from shop rules. Below → charge, unless admin made free.
+  const previewDeliveryWaived = deliveryWaived && !previewDelivery.freeQualified;
+  const deliveryCharged = previewDeliveryWaived ? 0 : previewDelivery.charged;
+  const previewTotal = previewItemsSubtotal + deliveryCharged;
   const hasChanges = !linesEqual(lines, baseline);
   const paid = isPaymentCollected(paymentMethod);
   const delta = previewTotal - originalTotal;
@@ -446,24 +490,25 @@ export function AdminOrderModifyPanel({
       return;
     }
     setReason('');
-    setRevision((value) => value + 1);
+    // replaceAdminOrderItems bumps items_revision; markAdminInvoicePrepared does not.
+    if (hasChanges) {
+      setRevision((value) => value + 1);
+    }
     setEditing(false);
     setConfirmOpen(false);
     setBusy(false);
+    const kind = hasChanges ? 'modify' : 'prepare';
+    // Open print before refresh so prepare + modify both keep the dialog (panel remounts via panelKey).
+    try {
+      await onInvoiceSaved?.(kind);
+    } catch {
+      // Print prompt is best-effort; invoice save already succeeded.
+    }
     complete(
-      hasChanges
-        ? `Invoice saved · ${formatPrice(previewTotal)}`
+      kind === 'modify'
+        ? `Invoice updated · ${formatPrice(previewTotal)}`
         : 'Invoice prepared — ready for out for delivery',
     );
-    void (async () => {
-      const printData = await getOrderReceiptPrintData(orderId);
-      const after = printData.data?.settings.afterInvoiceSave ?? 'ask';
-      if (after === 'skip') {
-        return;
-      }
-      setAutoPrintDefault(after === 'print_default');
-      setPrintPromptOpen(true);
-    })();
   }
 
   async function applyRevert() {
@@ -484,6 +529,58 @@ export function AdminOrderModifyPanel({
     setBusy(false);
     complete('Invoice reset to the original order');
   }
+
+  async function applyWaiveDelivery() {
+    setBusy(true);
+    setError(null);
+    const result = await waiveOrderDelivery(orderId, deliveryReason);
+    if (result.error) {
+      setBusy(false);
+      setError(result.error);
+      return;
+    }
+    setWaiveOpen(false);
+    setDeliveryReason('');
+    setRevision((value) => value + 1);
+    setBusy(false);
+    complete('Delivery made free');
+  }
+
+  async function applyRestoreDelivery() {
+    setBusy(true);
+    setError(null);
+    const result = await restoreOrderDelivery(orderId, deliveryReason);
+    if (result.error) {
+      setBusy(false);
+      setError(result.error);
+      return;
+    }
+    setRestoreDeliveryOpen(false);
+    setDeliveryReason('');
+    setRevision((value) => value + 1);
+    setBusy(false);
+    complete('Delivery restored');
+  }
+
+  const canAdjustDelivery = status !== 'cancelled';
+  const listedDeliveryFee = Number(deliveryChargeListed ?? deliveryCharge ?? 0);
+  const hasDeliveryFee = listedDeliveryFee > 0;
+  const viewItemsSubtotal = originalItems.reduce(
+    (sum, item) => sum + Number(item.subtotal ?? 0),
+    0,
+  );
+  const viewDelivery = computeDeliveryBreakdown(viewItemsSubtotal, {
+    delivery_charge: deliveryChargeListed ?? deliveryCharge,
+    free_delivery_min_order: freeDeliveryMinOrder,
+  });
+  const activeDelivery = editing ? previewDelivery : viewDelivery;
+  /** Make free / Restore only when item total is below free-delivery threshold. */
+  const belowFreeDeliveryThreshold = !activeDelivery.freeQualified;
+  const activeWaived = editing ? previewDeliveryWaived : deliveryWaived && belowFreeDeliveryThreshold;
+  const canWaiveDelivery =
+    canAdjustDelivery && !activeWaived && hasDeliveryFee && belowFreeDeliveryThreshold;
+  const canRestoreDelivery =
+    canAdjustDelivery && activeWaived && belowFreeDeliveryThreshold;
 
   const panelClass = adminModifiedFromPlaced
     ? 'rounded-xl border border-amber-300 bg-amber-50/40 p-4 shadow-sm ring-1 ring-amber-100'
@@ -512,7 +609,12 @@ export function AdminOrderModifyPanel({
               </p>
             ) : null}
             {adminModifiedFromPlaced && customerModifiedAfterConfirm ? (
-              <p className="mt-1 text-base text-sky-900">Customer also changed lines after confirm — see below.</p>
+              <p className="mt-1 text-base text-sky-900">
+                Customer also changed lines after confirm
+                {typeof confirmBaselineTotal === 'number'
+                  ? ` · At confirm ${formatPrice(confirmBaselineTotal)}`
+                  : ''}
+              </p>
             ) : null}
           </div>
           <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
@@ -555,6 +657,28 @@ export function AdminOrderModifyPanel({
           confirmBaselineTotal={confirmBaselineTotal}
           showDiff={adminModifiedFromPlaced}
           showCustomerDiff={customerModifiedAfterConfirm}
+          deliveryCharge={
+            deliveryWaived && !viewDelivery.freeQualified ? 0 : viewDelivery.charged
+          }
+          deliveryChargeListed={viewDelivery.listedCharge || deliveryChargeListed}
+          deliveryWaived={deliveryWaived && !viewDelivery.freeQualified}
+          onWaiveDelivery={
+            canWaiveDelivery
+              ? () => {
+                  setDeliveryReason('');
+                  setWaiveOpen(true);
+                }
+              : undefined
+          }
+          onRestoreDelivery={
+            canRestoreDelivery
+              ? () => {
+                  setDeliveryReason('');
+                  setRestoreDeliveryOpen(true);
+                }
+              : undefined
+          }
+          deliveryActionDisabled={working}
         />
         {modifyEntryOpen ? (
           <ConfirmDialog
@@ -589,6 +713,90 @@ export function AdminOrderModifyPanel({
                   <span>{formatPrice(revertTargetTotal)}</span>
                 </div>
               ) : null}
+            </div>
+          </ConfirmDialog>
+        ) : null}
+        {waiveOpen ? (
+          <ConfirmDialog
+            title="Make delivery free?"
+            body={
+              Number(deliveryCharge ?? 0) > 0
+                ? 'Removes the delivery charge from this order total. Invoice edits will keep delivery free until you restore it.'
+                : 'Keeps delivery free on this order. If you later reduce items below the free-delivery threshold, delivery stays free until you restore it.'
+            }
+            confirmLabel="Make free"
+            busy={working}
+            onCancel={() => {
+              if (!working) {
+                setWaiveOpen(false);
+                setDeliveryReason('');
+              }
+            }}
+            onConfirm={() => void applyWaiveDelivery()}
+          >
+            <div className="space-y-3 text-sm text-stone-700">
+              <div className="flex justify-between font-medium">
+                <span>Delivery now</span>
+                <span>
+                  {Number(deliveryCharge ?? 0) > 0
+                    ? formatPrice(Number(deliveryCharge ?? 0))
+                    : 'Free'}
+                </span>
+              </div>
+              {Number(deliveryCharge ?? 0) > 0 ? (
+                <div className="flex justify-between font-semibold text-stone-900">
+                  <span>New total</span>
+                  <span>{formatPrice(originalTotal - Number(deliveryCharge ?? 0))}</span>
+                </div>
+              ) : null}
+              {paid && Number(deliveryCharge ?? 0) > 0 ? (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
+                  Customer already paid {formatPrice(originalTotal)}. Adjust or refund{' '}
+                  {formatPrice(Number(deliveryCharge ?? 0))} manually if needed.
+                </p>
+              ) : null}
+              <label className="block">
+                <span className="text-xs font-medium text-stone-500">Reason (optional, shown to customer)</span>
+                <textarea
+                  value={deliveryReason}
+                  onChange={(event) => setDeliveryReason(event.target.value)}
+                  rows={2}
+                  className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+                  placeholder="e.g. Item unavailable · close to free delivery"
+                />
+              </label>
+            </div>
+          </ConfirmDialog>
+        ) : null}
+        {restoreDeliveryOpen ? (
+          <ConfirmDialog
+            title="Restore delivery?"
+            body="Puts the delivery charge back using current shop delivery settings and this order’s item total (including free-delivery threshold)."
+            confirmLabel="Restore delivery"
+            busy={working}
+            onCancel={() => {
+              if (!working) {
+                setRestoreDeliveryOpen(false);
+                setDeliveryReason('');
+              }
+            }}
+            onConfirm={() => void applyRestoreDelivery()}
+          >
+            <div className="space-y-3 text-sm text-stone-700">
+              <div className="flex justify-between font-medium">
+                <span>Current total</span>
+                <span>{formatPrice(originalTotal)}</span>
+              </div>
+              <label className="block">
+                <span className="text-xs font-medium text-stone-500">Reason (optional)</span>
+                <textarea
+                  value={deliveryReason}
+                  onChange={(event) => setDeliveryReason(event.target.value)}
+                  rows={2}
+                  className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+                  placeholder="e.g. Made free by mistake"
+                />
+              </label>
             </div>
           </ConfirmDialog>
         ) : null}
@@ -898,6 +1106,31 @@ export function AdminOrderModifyPanel({
           );
         })}
           </ul>
+          <OrderTotalsFooter
+            itemsSubtotal={previewItemsSubtotal}
+            total={previewTotal}
+            compareTotal={originalTotal}
+            deliveryCharge={deliveryCharged}
+            deliveryChargeListed={previewDelivery.listedCharge || deliveryChargeListed}
+            deliveryWaived={previewDeliveryWaived}
+            onWaiveDelivery={
+              canWaiveDelivery
+                ? () => {
+                    setDeliveryReason('');
+                    setWaiveOpen(true);
+                  }
+                : undefined
+            }
+            onRestoreDelivery={
+              canRestoreDelivery
+                ? () => {
+                    setDeliveryReason('');
+                    setRestoreDeliveryOpen(true);
+                  }
+                : undefined
+            }
+            deliveryActionDisabled={working}
+          />
         </div>
       </TableScroll>
 
@@ -951,6 +1184,27 @@ export function AdminOrderModifyPanel({
         >
           <div className="space-y-3 text-sm text-stone-700">
             <div className="flex justify-between font-medium">
+              <span>Item total</span>
+              <span>{formatPrice(previewItemsSubtotal)}</span>
+            </div>
+            {Number(deliveryCharge ?? 0) > 0 || Number(deliveryChargeListed ?? 0) > 0 ? (
+              <div className="flex justify-between font-medium">
+                <span>Delivery</span>
+                {Number(deliveryCharge ?? 0) <= 0 ? (
+                  <span className="inline-flex items-center gap-2">
+                    {Number(deliveryChargeListed ?? 0) > 0 ? (
+                      <span className="text-stone-400 line-through">
+                        {formatPrice(Number(deliveryChargeListed))}
+                      </span>
+                    ) : null}
+                    <span className="font-semibold text-emerald-700">Free</span>
+                  </span>
+                ) : (
+                  <span>{formatPrice(Number(deliveryCharge))}</span>
+                )}
+              </div>
+            ) : null}
+            <div className="flex justify-between font-medium">
               <span>Current total</span>
               <span>{formatPrice(originalTotal)}</span>
             </div>
@@ -978,18 +1232,88 @@ export function AdminOrderModifyPanel({
           </div>
         </ConfirmDialog>
       ) : null}
-
-      <PrintReceiptDialog
-        orderId={orderId}
-        open={printPromptOpen}
-        onClose={() => {
-          setPrintPromptOpen(false);
-          setAutoPrintDefault(false);
-        }}
-        autoPrintDefault={autoPrintDefault}
-        title="Print receipt?"
-        body="Invoice saved. Print with your default design, switch format, or choose Not now and print later from the orders list."
-      />
+      {waiveOpen ? (
+        <ConfirmDialog
+          title="Make delivery free?"
+          body={
+            Number(deliveryCharge ?? 0) > 0
+              ? 'Removes the delivery charge from this order total. Invoice edits will keep delivery free until you restore it.'
+              : 'Keeps delivery free on this order. If you later reduce items below the free-delivery threshold, delivery stays free until you restore it.'
+          }
+          confirmLabel="Make free"
+          busy={working}
+          onCancel={() => {
+            if (!working) {
+              setWaiveOpen(false);
+              setDeliveryReason('');
+            }
+          }}
+          onConfirm={() => void applyWaiveDelivery()}
+        >
+          <div className="space-y-3 text-sm text-stone-700">
+            <div className="flex justify-between font-medium">
+              <span>Delivery now</span>
+              <span>
+                {Number(deliveryCharge ?? 0) > 0 ? formatPrice(Number(deliveryCharge ?? 0)) : 'Free'}
+              </span>
+            </div>
+            {Number(deliveryCharge ?? 0) > 0 ? (
+              <div className="flex justify-between font-semibold text-stone-900">
+                <span>New total</span>
+                <span>{formatPrice(originalTotal - Number(deliveryCharge ?? 0))}</span>
+              </div>
+            ) : null}
+            {paid && Number(deliveryCharge ?? 0) > 0 ? (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
+                Customer already paid {formatPrice(originalTotal)}. Adjust or refund{' '}
+                {formatPrice(Number(deliveryCharge ?? 0))} manually if needed.
+              </p>
+            ) : null}
+            <label className="block">
+              <span className="text-xs font-medium text-stone-500">Reason (optional, shown to customer)</span>
+              <textarea
+                value={deliveryReason}
+                onChange={(event) => setDeliveryReason(event.target.value)}
+                rows={2}
+                className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+                placeholder="e.g. Item unavailable · close to free delivery"
+              />
+            </label>
+          </div>
+        </ConfirmDialog>
+      ) : null}
+      {restoreDeliveryOpen ? (
+        <ConfirmDialog
+          title="Restore delivery?"
+          body="Puts the delivery charge back using current shop delivery settings and this order’s item total (including free-delivery threshold)."
+          confirmLabel="Restore delivery"
+          busy={working}
+          onCancel={() => {
+            if (!working) {
+              setRestoreDeliveryOpen(false);
+              setDeliveryReason('');
+            }
+          }}
+          onConfirm={() => void applyRestoreDelivery()}
+        >
+          <div className="space-y-3 text-sm text-stone-700">
+            <div className="flex justify-between font-medium">
+              <span>Current total</span>
+              <span>{formatPrice(originalTotal)}</span>
+            </div>
+            <label className="block">
+              <span className="text-xs font-medium text-stone-500">Reason (optional)</span>
+              <textarea
+                value={deliveryReason}
+                onChange={(event) => setDeliveryReason(event.target.value)}
+                rows={2}
+                className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+                placeholder="e.g. Made free by mistake"
+              />
+            </label>
+          </div>
+        </ConfirmDialog>
+      ) : null}
     </div>
   );
 }

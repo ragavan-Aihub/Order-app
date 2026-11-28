@@ -7,6 +7,8 @@ export type Business = {
   phone: string | null;
   email: string | null;
   address: string | null;
+  /** Optional 15-character GSTIN for receipts and delivery bills. */
+  gstin?: string | null;
   description: string | null;
   banner_url: string | null;
   app_icon_url?: string | null;

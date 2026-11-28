@@ -2,7 +2,7 @@
 
 import { ArrowRight, Check, CheckCircle2, ExternalLink, RefreshCw, Undo2, XCircle } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { Spinner, useActionComplete } from '@/components/ActionNotice';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -103,6 +103,8 @@ export function OrderWorkflow({
   deliveryAddress,
   pincode,
   deliveryNotes,
+  collectDisabled = false,
+  collectDisabledHint,
 }: {
   orderId: string;
   orderNumber: string;
@@ -124,11 +126,20 @@ export function OrderWorkflow({
   deliveryAddress?: string | null;
   pincode?: string | null;
   deliveryNotes?: string | null;
+  /** Block Collect while invoice is being prepared/edited (unsaved total). */
+  collectDisabled?: boolean;
+  collectDisabledHint?: string;
 }) {
   const { complete, refreshing } = useActionComplete();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (collectDisabled && dialog === 'collect') {
+      setDialog(null);
+    }
+  }, [collectDisabled, dialog]);
   const [preset, setPreset] = useState<string>(CANCEL_REASON_PRESETS[0]);
   const [other, setOther] = useState('');
   const [correctTo, setCorrectTo] = useState<OrderStatus>('new');
@@ -233,6 +244,9 @@ export function OrderWorkflow({
   }
 
   function openCollect() {
+    if (collectDisabled) {
+      return;
+    }
     setPayChoice(null);
     setDialog('collect');
   }
@@ -380,7 +394,8 @@ export function OrderWorkflow({
       <button
         type="button"
         onClick={openCollect}
-        disabled={working}
+        disabled={working || collectDisabled}
+        title={collectDisabled ? collectDisabledHint : undefined}
         aria-busy={working}
         className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg border border-emerald-600 bg-white px-5 text-base font-semibold text-emerald-800 shadow-sm hover:bg-emerald-50 disabled:opacity-60"
       >
@@ -410,6 +425,9 @@ export function OrderWorkflow({
         <p className="text-sm text-amber-900">
           Save the invoice first (Prepare invoice on this order). Use Modify invoice only if you need to change it later.
         </p>
+      ) : null}
+      {collectDisabled && collectDisabledHint && variant === 'panel' ? (
+        <p className="text-sm text-amber-900">{collectDisabledHint}</p>
       ) : null}
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
     </>

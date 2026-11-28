@@ -1,5 +1,11 @@
-import { buildOrderReceiptHtml, type ReceiptFormat, type ReceiptOrder, type ReceiptShop } from '@/lib/order-receipt-html';
-import type { PrintSettings } from '@/lib/print-settings';
+import {
+  buildOrderReceiptHtml,
+  receiptDocumentTitle,
+  type ReceiptFormat,
+  type ReceiptOrder,
+  type ReceiptShop,
+} from '@/lib/order-receipt-html';
+import { thermalWidthLabel, type PrintSettings } from '@/lib/print-settings';
 import type { OrderModificationItemSnapshot } from '@/types/order';
 
 export type PrintReceiptInput = {
@@ -11,55 +17,107 @@ export type PrintReceiptInput = {
   settings?: PrintSettings | null;
 };
 
+export function thermalPrinterNotReadyMessage(settings?: PrintSettings | null): string {
+  const width = settings?.thermalWidthInch === 2 || settings?.thermalWidthInch === 3
+    ? thermalWidthLabel(settings.thermalWidthInch)
+    : 'thermal';
+  return (
+    `Thermal printer (${width}) is not connected or not ready. ` +
+    'Power it on, check the cable or Bluetooth, set it as the system default printer, then try again.'
+  );
+}
+
+export function printerNotReadyMessage(format: ReceiptFormat, settings?: PrintSettings | null): string {
+  if (format === 'thermal') {
+    return thermalPrinterNotReadyMessage(settings);
+  }
+  return 'Printer is not available. Check that a printer is connected and try again.';
+}
+
 /** Open a hidden iframe, print the receipt HTML, then clean up. */
-export function printOrderReceipt(input: PrintReceiptInput): void {
+export function printOrderReceipt(input: PrintReceiptInput): Promise<void> {
   if (typeof window === 'undefined') {
-    return;
+    return Promise.reject(new Error('Printing is only available in the browser.'));
   }
 
+  const format = input.format;
+  const saveAsName = receiptDocumentTitle(input.shop, input.order);
   const html = buildOrderReceiptHtml(input.order, input.shop, {
-    format: input.format,
+    format,
     placedItems: input.placedItems,
     logoSrc: input.logoSrc,
     settings: input.settings,
   });
 
-  const iframe = document.createElement('iframe');
-  iframe.setAttribute('aria-hidden', 'true');
-  iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
-  iframe.style.border = '0';
-  iframe.style.opacity = '0';
-  iframe.style.pointerEvents = 'none';
-  document.body.appendChild(iframe);
+  return new Promise((resolve, reject) => {
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
+    document.body.appendChild(iframe);
 
-  const frameWindow = iframe.contentWindow;
-  const frameDocument = frameWindow?.document;
-  if (!frameWindow || !frameDocument) {
-    iframe.remove();
-    throw new Error('Could not open the print dialog.');
-  }
-
-  frameDocument.open();
-  frameDocument.write(html);
-  frameDocument.close();
-
-  const cleanup = () => {
-    window.setTimeout(() => iframe.remove(), 500);
-  };
-
-  const triggerPrint = () => {
-    try {
-      frameWindow.focus();
-      frameWindow.print();
-    } finally {
-      cleanup();
+    const frameWindow = iframe.contentWindow;
+    const frameDocument = frameWindow?.document;
+    if (!frameWindow || !frameDocument) {
+      iframe.remove();
+      reject(new Error(printerNotReadyMessage(format, input.settings)));
+      return;
     }
-  };
 
-  // Allow images/styles to settle before invoking the system print dialog.
-  window.setTimeout(triggerPrint, 250);
+    // Chrome/Safari "Save as PDF" often uses the top-level page title, not the iframe title.
+    const previousTitle = document.title;
+    document.title = saveAsName;
+
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      frameWindow.removeEventListener('afterprint', onAfterPrint);
+      document.title = previousTitle;
+      window.setTimeout(() => iframe.remove(), 400);
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
+    };
+
+    const onAfterPrint = () => finish();
+
+    try {
+      frameDocument.open();
+      frameDocument.write(html);
+      frameDocument.close();
+      frameDocument.title = saveAsName;
+    } catch {
+      finish(new Error(printerNotReadyMessage(format, input.settings)));
+      return;
+    }
+
+    frameWindow.addEventListener('afterprint', onAfterPrint);
+
+    window.setTimeout(() => {
+      try {
+        frameWindow.focus();
+        frameWindow.print();
+        // Most browsers fire afterprint even if the user cancels.
+        // If print() itself throws (no printer / blocked), surface a clear error.
+        window.setTimeout(() => {
+          if (!settled) {
+            finish();
+          }
+        }, 1500);
+      } catch {
+        finish(new Error(printerNotReadyMessage(format, input.settings)));
+      }
+    }, 250);
+  });
 }

@@ -111,6 +111,8 @@ const ICON_CAL =
   '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M7 2h2v2h6V2h2v2h3v18H4V4h3V2zm13 8H6v10h14V10z"/></svg>';
 const ICON_USER =
   '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M12 12a4 4 0 10-4-4 4 4 0 004 4zm0 2c-4 0-8 2-8 4v2h16v-2c0-2-4-4-8-4z"/></svg>';
+const ICON_GSTIN =
+  '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M4 4h16a1 1 0 011 1v14a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1zm2 3v2h12V7H6zm0 4v2h8v-2H6zm0 4v2h10v-2H6z"/></svg>';
 
 async function loadPlacedItems(orderId: string, businessId: string): Promise<ReceiptLineSnapshot[]> {
   const supabase = getSupabaseClient();
@@ -139,7 +141,13 @@ async function loadPlacedItems(orderId: string, businessId: string): Promise<Rec
 
 function billHtml(
   order: OrderWithItems,
-  shop: { name: string; phone: string | null; email: string | null; address: string | null },
+  shop: {
+    name: string;
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+    gstin?: string | null;
+  },
   paymentMethod: PaymentMethod,
   logoSrc: string | null,
   placedItems: ReceiptLineSnapshot[],
@@ -161,6 +169,9 @@ function billHtml(
     shop.phone ? `<div class="shop-line">${ICON_PHONE}<span>${escapeHtml(shop.phone)}</span></div>` : '',
     shop.email ? `<div class="shop-line">${ICON_MAIL}<span>${escapeHtml(shop.email)}</span></div>` : '',
     shop.address ? `<div class="shop-line">${ICON_PIN}<span>${escapeHtml(shop.address)}</span></div>` : '',
+    shop.gstin
+      ? `<div class="shop-line">${ICON_GSTIN}<span>GSTIN: ${escapeHtml(shop.gstin)}</span></div>`
+      : '',
   ].join('');
 
   const customerAddress = `${order.delivery_address}${order.pincode ? `, ${order.pincode}` : ''}`;
@@ -300,6 +311,7 @@ export async function shareDeliveryBill(
     phone: null as string | null,
     email: null as string | null,
     address: null as string | null,
+    gstin: null as string | null,
     logoUrl: null as string | null,
   };
   try {

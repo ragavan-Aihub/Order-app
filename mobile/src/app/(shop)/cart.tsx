@@ -28,6 +28,7 @@ import {
 import { ModifyOrderBar } from '@/components/ModifyOrderBar';
 import { ProductImage } from '@/components/ProductImage';
 import { showAppDialog } from '@/components/AppDialogHost';
+import { FreeDeliveryProgressNudge } from '@/components/FreeDeliveryProgressNudge';
 import { MinOrderDialog } from '@/components/MinOrderDialog';
 import { OrderBillSummary } from '@/components/OrderBillSummary';
 import { PlaceOrderConfirmSheet } from '@/components/PlaceOrderConfirmSheet';
@@ -41,7 +42,7 @@ import type { Business } from '@/types/business';
 import {
   billTotalForMinCheck,
   computeDeliveryBreakdown,
-  freeDeliveryNudgeMessage,
+  freeDeliveryProgress,
 } from '@/utils/delivery-charge';
 import { belowMinOrder, minOrderAmountOf } from '@/utils/min-order';
 import { hapticError } from '@/utils/haptics';
@@ -234,6 +235,13 @@ export default function CartScreen() {
     }
   }, [selected]);
 
+  const editingOpen = Boolean(openOrder && editingOrderId === openOrder.id);
+  const shopClosed = Boolean(closedMessage) && !editingOpen;
+  // Hooks must stay above early returns (empty cart / open-order redirect).
+  const bill = useMemo(() => computeDeliveryBreakdown(totalAmount, shop), [shop, totalAmount]);
+  const deliveryProgress = useMemo(() => freeDeliveryProgress(totalAmount, shop), [shop, totalAmount]);
+  const underMinOrder = belowMinOrder(billTotalForMinCheck(totalAmount, shop), minOrderAmount);
+
   if (items.length === 0) {
     return (
       <View style={[styles.screen, styles.blocked]}>
@@ -249,8 +257,6 @@ export default function CartScreen() {
       </View>
     );
   }
-
-  const editingOpen = Boolean(openOrder && editingOrderId === openOrder.id);
 
   function exitModify() {
     leaving.current = true;
@@ -293,10 +299,6 @@ export default function CartScreen() {
 
   const addressTitle = selected ? savedAddressLabel(selected.label) : 'Choose address';
   const addressLine = selected ? savedAddressLine(selected) : 'Add a delivery address';
-  const shopClosed = Boolean(closedMessage) && !editingOpen;
-  const bill = useMemo(() => computeDeliveryBreakdown(totalAmount, shop), [shop, totalAmount]);
-  const deliveryNudge = useMemo(() => freeDeliveryNudgeMessage(totalAmount, shop), [shop, totalAmount]);
-  const underMinOrder = belowMinOrder(billTotalForMinCheck(totalAmount, shop), minOrderAmount);
   const placeOrderLabel = submitting
     ? editingOpen
       ? 'Updating…'
@@ -641,8 +643,14 @@ export default function CartScreen() {
         {checkoutHint && !error ? (
           <Text style={[styles.checkoutHint, styles.footerMessage]}>{checkoutHint}</Text>
         ) : null}
-        {deliveryNudge && !error ? (
-          <Text style={[styles.deliveryNudge, styles.footerMessage]}>{deliveryNudge}</Text>
+        {deliveryProgress && !error ? (
+          <View style={styles.deliveryNudgeWrap}>
+            <FreeDeliveryProgressNudge
+              itemsSubtotal={totalAmount}
+              shop={shop}
+              onAddMore={() => router.push('/home')}
+            />
+          </View>
         ) : null}
         {openOrder && !editingOpen ? (
           <Text style={[styles.error, styles.footerMessage]}>
@@ -695,7 +703,8 @@ export default function CartScreen() {
           onConfirm={confirmPlaceOrder}
           totalAmount={bill.billTotal}
           bill={bill}
-          nudge={deliveryNudge}
+          itemsSubtotal={totalAmount}
+          shop={shop}
           itemCount={itemCount}
           addressTitle={`Deliver to ${savedAddressLabel(selected.label)}`}
           addressLine={savedAddressLine(selected)}
@@ -927,10 +936,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.textMuted,
   },
-  deliveryNudge: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#6D28D9',
+  deliveryNudgeWrap: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xs,
   },
   billSummaryWrap: {
     paddingHorizontal: spacing.md,

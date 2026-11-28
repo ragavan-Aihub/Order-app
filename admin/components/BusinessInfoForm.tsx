@@ -18,6 +18,7 @@ export function BusinessInfoForm({ business }: { business: Business }) {
   const [phone, setPhone] = useState(business.phone ?? '');
   const [email, setEmail] = useState(business.email ?? '');
   const [address, setAddress] = useState(business.address ?? '');
+  const [gstin, setGstin] = useState((business.gstin ?? '').toUpperCase());
   const [description, setDescription] = useState(business.description ?? '');
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState(business.logo_url ?? '');
@@ -42,6 +43,11 @@ export function BusinessInfoForm({ business }: { business: Business }) {
       setError('Phone is required.');
       return;
     }
+    const gstinValue = gstin.trim().toUpperCase();
+    if (gstinValue && (gstinValue.length !== 15 || !/^[0-9A-Z]{15}$/.test(gstinValue))) {
+      setError('GSTIN must be exactly 15 letters or digits, or leave it blank.');
+      return;
+    }
 
     setSubmitting(true);
     const infoResult = await updateBusinessInfo({
@@ -50,6 +56,7 @@ export function BusinessInfoForm({ business }: { business: Business }) {
       phone,
       email,
       address,
+      gstin: gstinValue,
       description,
     });
     if (infoResult.error) {
@@ -185,6 +192,25 @@ export function BusinessInfoForm({ business }: { business: Business }) {
           }}
           className={fieldClass}
           rows={3}
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-medium">
+          GSTIN <span className="font-normal text-stone-400">(optional)</span>
+        </span>
+        <span className="mb-1 block text-sm text-stone-600">
+          15 characters. Printed on the delivery bill when set; leave blank to keep the current bill layout.
+        </span>
+        <input
+          value={gstin}
+          onChange={(event) => {
+            setGstin(event.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15));
+          }}
+          maxLength={15}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="15-character GSTIN"
+          className={`${fieldClass} font-mono tracking-wide uppercase`}
         />
       </label>
       <label className="block">

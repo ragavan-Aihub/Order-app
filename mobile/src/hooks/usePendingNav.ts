@@ -1,11 +1,12 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const DEFAULT_CLEAR_MS = 2500;
+/** Safety net if the screen never blurs (failed / same-route nav). */
+const DEFAULT_CLEAR_MS = 600;
 
 /**
- * Immediate “opening…” feedback for router navigations.
- * Sets pending on press, clears when this screen regains focus or after a short timeout.
+ * Brief “opening…” feedback for router navigations.
+ * Sets pending on press, clears as soon as this screen loses focus (or after a short timeout).
  */
 export function usePendingNav(clearAfterMs = DEFAULT_CLEAR_MS) {
   const [pending, setPending] = useState(false);
@@ -40,7 +41,10 @@ export function usePendingNav(clearAfterMs = DEFAULT_CLEAR_MS) {
 
   useFocusEffect(
     useCallback(() => {
-      clearPendingNav();
+      // Drop the lock when leaving — do not hold the source screen disabled for seconds.
+      return () => {
+        clearPendingNav();
+      };
     }, [clearPendingNav]),
   );
 

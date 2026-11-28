@@ -1,9 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AppDialog } from '@/components/AppDialog';
+import { FreeDeliveryProgressNudge } from '@/components/FreeDeliveryProgressNudge';
 import { colors, radius, spacing } from '@/config/theme';
 import { OrderBillSummary } from '@/components/OrderBillSummary';
-import type { DeliveryBreakdown } from '@/utils/delivery-charge';
+import type { DeliveryBreakdown, DeliveryShopSettings } from '@/utils/delivery-charge';
 import { formatPrice } from '@/utils/format';
 
 export function PlaceOrderConfirmSheet({
@@ -15,7 +16,8 @@ export function PlaceOrderConfirmSheet({
   addressTitle,
   addressLine,
   bill,
-  nudge,
+  itemsSubtotal,
+  shop,
   mode = 'place',
 }: {
   visible: boolean;
@@ -26,7 +28,8 @@ export function PlaceOrderConfirmSheet({
   addressTitle: string;
   addressLine: string;
   bill?: DeliveryBreakdown | null;
-  nudge?: string | null;
+  itemsSubtotal?: number;
+  shop?: DeliveryShopSettings | null;
   mode?: 'place' | 'update';
 }) {
   const isUpdate = mode === 'update';
@@ -42,8 +45,13 @@ export function PlaceOrderConfirmSheet({
       onClose={onClose}
       actions={[{ label: confirmLabel, onPress: onConfirm }]}
     >
+      {typeof itemsSubtotal === 'number' ? (
+        <View style={styles.nudgeWrap}>
+          <FreeDeliveryProgressNudge itemsSubtotal={itemsSubtotal} shop={shop} />
+        </View>
+      ) : null}
       {bill ? (
-        <OrderBillSummary breakdown={bill} compact nudge={nudge} />
+        <OrderBillSummary breakdown={bill} compact nudge={null} />
       ) : (
         <View style={styles.summary}>
           <Text style={styles.total}>{formatPrice(totalAmount)}</Text>
@@ -64,6 +72,9 @@ export function PlaceOrderConfirmSheet({
 }
 
 const styles = StyleSheet.create({
+  nudgeWrap: {
+    marginBottom: spacing.sm,
+  },
   summary: {
     alignItems: 'center',
     marginBottom: spacing.sm,

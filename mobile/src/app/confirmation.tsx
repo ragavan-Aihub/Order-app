@@ -18,6 +18,7 @@ import { goModifyOrder } from '@/cart/modify-flow';
 import { showAppDialog } from '@/components/AppDialogHost';
 import { CancelOrderDialog } from '@/components/CancelOrderDialog';
 import { OrderProgress } from '@/components/OrderProgress';
+import { NavBackButton } from '@/components/NavBackButton';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ProductImage } from '@/components/ProductImage';
 import { colors, radius, shadow, spacing } from '@/config/theme';
@@ -95,6 +96,10 @@ export default function OrderStatusScreen() {
     leaveScreen(router, '/home');
   }, [router]);
   useLeaveOnHardwareBack(leaveStatus);
+  const headerLeft = useCallback(
+    () => <NavBackButton onPress={leaveStatus} style={styles.headerBack} />,
+    [leaveStatus],
+  );
 
   const load = useCallback(
     async (isRefresh = false) => {
@@ -222,17 +227,8 @@ export default function OrderStatusScreen() {
           headerStyle: { backgroundColor: canvasColor },
           headerShadowVisible: false,
           headerBackVisible: false,
-          headerLeft: () => (
-            <Pressable
-              onPress={leaveStatus}
-              hitSlop={10}
-              style={styles.headerBack}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <Ionicons name="chevron-back" size={24} color={colors.text} />
-            </Pressable>
-          ),
+          headerLeftContainerStyle: styles.headerLeftContainer,
+          headerLeft,
           headerRight: canChange
             ? () => (
                 <Pressable
@@ -459,11 +455,11 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     gap: spacing.sm,
   },
+  headerLeftContainer: {
+    minWidth: 72,
+    paddingLeft: 0,
+  },
   headerBack: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginLeft: -4,
   },
   more: {

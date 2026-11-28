@@ -52,6 +52,7 @@ import {
 } from '@/catalog/home-filter';
 import { HomeGreetingRow } from '@/components/HomeGreetingRow';
 import { HomeHeader } from '@/components/HomeHeader';
+import { NavBackButton } from '@/components/NavBackButton';
 import { ShopBannerCarousel } from '@/components/ShopBannerCarousel';
 import { HomeCatalogSkeleton } from '@/components/Skeleton';
 import { ShopHomeNotice, shopClosedMessage } from '@/components/ShopHomeNotice';
@@ -67,6 +68,7 @@ import { notifyHomeCatalogReady } from '@/notifications/notification-permission-
 import { useNetworkStatus } from '@/network/NetworkProvider';
 import { getBusiness, getShopBanners, peekCachedBusiness, refreshBusiness, type ShopBanner } from '@/services/business';
 import type { Business } from '@/types/business';
+import { prefetchHomeImages } from '@/utils/prefetch-home-images';
 import {
   fetchProductByIdLive,
   getAvailableProducts,
@@ -112,13 +114,14 @@ export default function HomeScreen() {
     }
   }, [resumeEdit, router, takeResumeEdit]);
   const { offline } = useNetworkStatus();
-  const { categoriesEnabled, categories } = useShopCatalog();
+  const { categoriesEnabled, categories, ready: catalogReady } = useShopCatalog();
   const [products, setProducts] = useState<Product[]>(() => peekCachedProducts());
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState(getHomeCategoryId());
   const [banners, setBanners] = useState<ShopBanner[]>([]);
   const [shopNotice, setShopNotice] = useState<Business | null>(null);
-  const [loading, setLoading] = useState(() => peekCachedProducts().length === 0);
+  /** Stay on skeleton until products + banners paint together (avoids staggered first open). */
+  const [loading, setLoading] = useState(true);
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
@@ -248,12 +251,11 @@ export default function HomeScreen() {
   );
 
   const loadCatalog = useCallback(async (force = false) => {
+    // Soft-hydrate from cache for the eventual reveal — do not clear loading yet.
     if (!painted.current) {
       const cached = await getCachedProducts();
       if (cached.length) {
         setProducts(cached);
-        setLoading(false);
-        painted.current = true;
       }
       const peekShop = peekCachedBusiness();
       if (peekShop) {
@@ -280,8 +282,6 @@ export default function HomeScreen() {
       const [cachedCatalog, cachedShop] = await Promise.all([getAvailableProducts(), getBusiness()]);
       if (cachedCatalog.length) {
         setProducts(cachedCatalog);
-        setLoading(false);
-        painted.current = true;
       }
       if (cachedShop) {
         setShopNotice(cachedShop);
@@ -291,8 +291,19 @@ export default function HomeScreen() {
     const [catalog, shop, posters] = await Promise.all([
       refreshAvailableProducts(),
       refreshBusiness(),
-      getShopBanners(),
+      getShopBanners().catch(() => [] as ShopBanner[]),
     ]);
+
+    const firstPaint = !painted.current;
+    if (firstPaint) {
+      // Warm image cache before reveal so tiles/banner don't pop in late.
+      await prefetchHomeImages({
+        bannerUrls: posters.map((poster) => poster.url),
+        productImageUrls: catalog.map((product) => product.image_url),
+      });
+    }
+
+    // One paint: products + banners + notice together, then loading clears in finally.
     setProducts(catalog);
     setBanners(posters);
     setShopNotice(shop);
@@ -330,10 +341,10 @@ export default function HomeScreen() {
   );
 
   const reportCatalogReadyForNotificationOffer = useCallback(() => {
-    if (!loading && !pushCatalogLoading) {
+    if (!loading && catalogReady && !pushCatalogLoading) {
       notifyHomeCatalogReady();
     }
-  }, [loading, pushCatalogLoading]);
+  }, [catalogReady, loading, pushCatalogLoading]);
 
   useEffect(() => {
     reportCatalogReadyForNotificationOffer();
@@ -704,7 +715,7 @@ export default function HomeScreen() {
     [insets.bottom, itemCount, keyboardOpen],
   );
 
-  if ((loading && !focusProductId) || pushCatalogLoading) {
+  if ((loading && !focusProductId) || !catalogReady || pushCatalogLoading) {
     return (
       <View style={styles.screen}>
         <View style={styles.chrome}>
@@ -731,16 +742,15 @@ export default function HomeScreen() {
             <OfflineBanner />
           </View>
         ) : null}
-        <View style={[styles.searchBar, styles.searchBarTop]}>
+        <View style={[styles.searchBar, styles.searchBarTop, focusedBrowse && styles.searchBarFocused]}>
           {focusedBrowse ? (
-            <Pressable
+            <NavBackButton
+              icon="arrow-back"
+              size={22}
+              color={colors.primary}
               onPress={leaveFocusedBrowse}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <Ionicons name="arrow-back" size={20} color={colors.primary} />
-            </Pressable>
+              style={styles.searchBack}
+            />
           ) : null}
           <View style={styles.searchWrap}>
             <Ionicons name="search-outline" size={20} color={colors.textMuted} />
@@ -829,9 +839,9 @@ export default function HomeScreen() {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onPullRefresh} tintColor={colors.primary} />
         }
-        initialNumToRender={8}
-        maxToRenderPerBatch={8}
-        windowSize={7}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={9}
         removeClippedSubviews={Platform.OS === 'android'}
         onScrollToIndexFailed={(info) => {
           requestAnimationFrame(() => {
@@ -890,13 +900,14 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     backgroundColor: colors.background,
   },
-  backButton: {
+  searchBarFocused: {
+    gap: 0,
+    paddingLeft: spacing.xs,
+  },
+  searchBack: {
     width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginLeft: -4,
+    marginRight: -2,
   },
   searchBarTop: {
     paddingTop: spacing.sm,

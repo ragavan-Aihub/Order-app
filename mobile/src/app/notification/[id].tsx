@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { NavBackButton } from '@/components/NavBackButton';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { colors, radius, spacing } from '@/config/theme';
 import { leaveScreen } from '@/nav/leave-screen';
@@ -66,6 +67,10 @@ export default function NotificationDetailScreen() {
     leaveScreen(router, '/notifications');
   }, [router]);
   useLeaveOnHardwareBack(goBackToList);
+  const headerLeft = useCallback(
+    () => <NavBackButton icon="arrow-back" size={22} onPress={goBackToList} style={styles.headerBack} />,
+    [goBackToList],
+  );
 
   return (
     <View style={[styles.screen, { paddingBottom: insets.bottom + spacing.md }]}>
@@ -73,17 +78,8 @@ export default function NotificationDetailScreen() {
         options={{
           title: 'Notification Center',
           headerBackVisible: false,
-          headerLeft: () => (
-            <Pressable
-              onPress={goBackToList}
-              hitSlop={8}
-              style={styles.headerBack}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <Ionicons name="arrow-back" size={22} color={colors.text} />
-            </Pressable>
-          ),
+          headerLeftContainerStyle: styles.headerLeftContainer,
+          headerLeft,
         }}
       />
       {loading ? (
@@ -128,12 +124,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  headerLeftContainer: {
+    minWidth: 72,
+    paddingLeft: 0,
+  },
   headerBack: {
-    width: 44,
-    height: 44,
-    marginLeft: -8,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginLeft: -4,
   },
   centered: {
     flex: 1,

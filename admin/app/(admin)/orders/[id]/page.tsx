@@ -1,49 +1,19 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Suspense } from 'react';
 
-import { AdminOrderModifyPanel } from '@/components/AdminOrderModifyPanel';
-import { OrderWorkflow } from '@/components/OrderWorkflow';
+import { OrderDetailWorkflowInvoice } from '@/components/OrderDetailWorkflowInvoice';
 import { StatusBadge } from '@/components/OrderBadges';
-import { PageSkeleton } from '@/components/PageSkeleton';
 import { getCustomerById } from '@/services/customers';
 import { getOrderById } from '@/services/orders';
 import { getAllProducts } from '@/services/products';
-import { isCommunitiesEnabled } from '@/services/business';
+import { getAdminBusiness, isCommunitiesEnabled } from '@/services/business';
+import { freeDeliveryMinOf } from '@/lib/delivery-charge';
 import { deliveryTypeLabel } from '@/types/community';
 import { customerSourceLabel } from '@/types/customer';
-import { orderChannelLabel, type OrderWithItems } from '@/types/order';
+import { orderChannelLabel } from '@/types/order';
 import { formatDateTime, formatOrderNumber, formatPrice, splitDeliveryNotes } from '@/utils/format';
 
 export const dynamic = 'force-dynamic';
-
-async function OrderInvoicePanel({ order }: { order: OrderWithItems }) {
-  const products = await getAllProducts({ includeTransacted: false });
-  return (
-    <AdminOrderModifyPanel
-      key={`${order.id}-${order.items_revision ?? 0}-${order.order_items.length}-${order.total_amount}`}
-      orderId={order.id}
-      status={order.status}
-      paymentMethod={order.payment_method ?? 'pending'}
-      originalTotal={order.total_amount}
-      originalItems={order.order_items}
-      itemsRevision={order.items_revision ?? 0}
-      products={products}
-      adminModifiedFromPlaced={Boolean(order.modification_summary?.modifiedFromPlaced)}
-      customerModifiedAfterConfirm={Boolean(order.modification_summary?.customerModifiedAfterConfirm)}
-      canRevertToPlaced={Boolean(order.modification_summary?.canRevertToPlaced)}
-      placedTotal={order.modification_summary?.placedTotal}
-      placedItems={order.modification_summary?.placedItems ?? []}
-      shopDiffBaselineItems={order.modification_summary?.revertTargetItems ?? []}
-      adminCompareItems={order.modification_summary?.adminCompareItems ?? []}
-      customerDiffBaselineItems={order.modification_summary?.confirmBaselineItems ?? []}
-      confirmBaselineTotal={order.modification_summary?.confirmBaselineTotal ?? undefined}
-      revertTargetTotal={order.modification_summary?.revertTargetTotal ?? undefined}
-      relaxProductValidation={Boolean(order.modification_summary?.hasAdminModification)}
-      invoicePrepared={Boolean(order.invoice_prepared_at)}
-    />
-  );
-}
 
 export default async function OrderDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -53,9 +23,11 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
     notFound();
   }
 
-  const [customer, showCommunityType] = await Promise.all([
+  const [customer, showCommunityType, products, business] = await Promise.all([
     order.customer_id ? getCustomerById(order.customer_id) : Promise.resolve(null),
     isCommunitiesEnabled(),
+    getAllProducts({ includeTransacted: false }),
+    getAdminBusiness(),
   ]);
   const delivery = splitDeliveryNotes(order.delivery_address);
 
@@ -111,32 +83,54 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
         ) : null}
       </div>
 
-      <div className="rounded-xl border border-stone-200 bg-white p-3">
-        <OrderWorkflow
-          orderId={order.id}
-          orderNumber={`#${formatOrderNumber(order.order_number)}`}
-          status={order.status}
-          cancelReason={order.cancel_reason}
-          paymentMethod={order.payment_method ?? 'pending'}
-          allowCorrection
-          statusEvents={order.status_events}
-          placedAt={order.created_at}
-          invoicePrepared={Boolean(order.invoice_prepared_at)}
-          amount={order.total_amount}
-          refundStatus={order.refund_status ?? null}
-          customerName={order.customer_name}
-          mobile={order.mobile}
-          customerId={order.customer_id}
-          customerSourceLabel={customer ? customerSourceLabel(customer.source) : null}
-          deliveryAddress={delivery.address}
-          pincode={order.pincode}
-          deliveryNotes={delivery.notes}
-        />
-      </div>
-
-      <Suspense fallback={<PageSkeleton label="Loading invoice…" />}>
-        <OrderInvoicePanel order={order} />
-      </Suspense>
+      <OrderDetailWorkflowInvoice
+        workflow={{
+          orderId: order.id,
+          orderNumber: `#${formatOrderNumber(order.order_number)}`,
+          status: order.status,
+          cancelReason: order.cancel_reason,
+          paymentMethod: order.payment_method ?? 'pending',
+          allowCorrection: true,
+          statusEvents: order.status_events,
+          placedAt: order.created_at,
+          invoicePrepared: Boolean(order.invoice_prepared_at),
+          amount: order.total_amount,
+          refundStatus: order.refund_status ?? null,
+          customerName: order.customer_name,
+          mobile: order.mobile,
+          customerId: order.customer_id,
+          customerSourceLabel: customer ? customerSourceLabel(customer.source) : null,
+          deliveryAddress: delivery.address,
+          pincode: order.pincode,
+          deliveryNotes: delivery.notes,
+        }}
+        invoice={{
+          panelKey: `${order.id}-${order.items_revision ?? 0}-${order.order_items.length}-${order.total_amount}`,
+          orderId: order.id,
+          status: order.status,
+          paymentMethod: order.payment_method ?? 'pending',
+          originalTotal: order.total_amount,
+          originalItems: order.order_items,
+          itemsRevision: order.items_revision ?? 0,
+          deliveryCharge: order.delivery_charge ?? null,
+          deliveryChargeListed: order.delivery_charge_listed ?? null,
+          deliveryWaived: Boolean(order.delivery_charge_waived),
+          freeDeliveryMinOrder: freeDeliveryMinOf(business?.free_delivery_min_order),
+          products,
+          adminModifiedFromPlaced: Boolean(order.modification_summary?.modifiedFromPlaced),
+          customerModifiedAfterConfirm: Boolean(order.modification_summary?.customerModifiedAfterConfirm),
+          canRevertToPlaced: Boolean(order.modification_summary?.canRevertToPlaced),
+          placedTotal: order.modification_summary?.placedTotal,
+          placedItems: order.modification_summary?.placedItems ?? [],
+          shopDiffBaselineItems: order.modification_summary?.revertTargetItems ?? [],
+          adminCompareItems: order.modification_summary?.adminCompareItems ?? [],
+          customerDiffBaselineItems: order.modification_summary?.confirmBaselineItems ?? [],
+          confirmBaselineTotal: order.modification_summary?.confirmBaselineTotal ?? undefined,
+          revertTargetTotal: order.modification_summary?.revertTargetTotal ?? undefined,
+          relaxProductValidation: Boolean(order.modification_summary?.hasAdminModification),
+          invoicePrepared: Boolean(order.invoice_prepared_at),
+        }}
+      />
     </div>
   );
 }

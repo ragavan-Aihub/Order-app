@@ -24,6 +24,7 @@ import { CancelOrderDialog } from '@/components/CancelOrderDialog';
 import { OrderBillSummary } from '@/components/OrderBillSummary';
 import { OrderProgress, latestStatusTime } from '@/components/OrderProgress';
 import { PaymentBadge } from '@/components/PaymentBadge';
+import { NavBackButton } from '@/components/NavBackButton';
 import { ProductImage } from '@/components/ProductImage';
 import { colors, radius, shadow, spacing } from '@/config/theme';
 import { OrderItemsWithPlacedDiff } from '@/components/OrderItemsWithPlacedDiff';
@@ -70,6 +71,10 @@ export default function OrderDetailScreen() {
     leaveScreen(router, '/home');
   }, [router]);
   useLeaveOnHardwareBack(leaveOrder);
+  const headerLeft = useCallback(
+    () => <NavBackButton onPress={leaveOrder} style={styles.headerBack} />,
+    [leaveOrder],
+  );
 
   useEffect(() => {
     hideSplash();
@@ -129,17 +134,8 @@ export default function OrderDetailScreen() {
         headerTitleStyle: { fontSize: 20, fontWeight: '800', color: colors.text },
         contentStyle: { backgroundColor: colors.background },
         headerBackVisible: false,
-        headerLeft: () => (
-          <Pressable
-            onPress={leaveOrder}
-            hitSlop={10}
-            style={styles.headerBack}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.text} />
-          </Pressable>
-        ),
+        headerLeftContainerStyle: styles.headerLeftContainer,
+        headerLeft,
       }}
     />
   );
@@ -388,9 +384,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.textMuted,
   },
+  headerLeftContainer: {
+    minWidth: 72,
+    paddingLeft: 0,
+  },
   headerBack: {
-    marginLeft: 4,
-    padding: 4,
+    marginLeft: -4,
   },
   backLink: {
     paddingHorizontal: spacing.md,

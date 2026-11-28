@@ -1,11 +1,21 @@
 'use server';
 
 import type { ReceiptOrder, ReceiptShop } from '@/lib/order-receipt-html';
-import { normalizePrintSettings, type PrintSettings } from '@/lib/print-settings';
+import {
+  normalizePrintSettings,
+  type AfterInvoiceSavePrint,
+  type PrintSettings,
+} from '@/lib/print-settings';
 import { loadOrderModificationSummaryForOrder } from '@/services/order-modifications';
 import { getOrderById } from '@/services/orders';
 import { getAdminBusiness } from '@/services/business';
 import type { OrderModificationItemSnapshot, PaymentMethod } from '@/types/order';
+
+/** Fast path for after-save print prompt — settings only, no order/receipt load. */
+export async function getAfterInvoicePrintMode(): Promise<AfterInvoiceSavePrint> {
+  const business = await getAdminBusiness();
+  return normalizePrintSettings(business?.print_settings).afterInvoiceSave;
+}
 
 export type OrderReceiptPrintData = {
   order: ReceiptOrder;
@@ -24,11 +34,13 @@ export async function getOrderReceiptPrintData(
   }
 
   const business = await getAdminBusiness();
+  const gstinRaw = business?.gstin?.trim().toUpperCase() || null;
   const shop: ReceiptShop = {
     name: business?.business_name?.trim() || 'Shop',
     phone: business?.phone ?? null,
     email: business?.email ?? null,
     address: business?.address ?? null,
+    gstin: gstinRaw && gstinRaw.length === 15 ? gstinRaw : null,
     logoUrl: business?.logo_url ?? null,
   };
 
@@ -58,6 +70,11 @@ export async function getOrderReceiptPrintData(
     delivery_address: order.delivery_address,
     pincode: order.pincode,
     total_amount: Number(order.total_amount),
+    delivery_charge: Number(order.delivery_charge ?? 0),
+    delivery_charge_listed: Number(
+      order.delivery_charge_listed ?? order.delivery_charge ?? 0,
+    ),
+    delivery_charge_waived: Boolean(order.delivery_charge_waived),
     payment_method: (order.payment_method ?? 'pending') as PaymentMethod,
     created_at: order.created_at,
     order_items: order.order_items,

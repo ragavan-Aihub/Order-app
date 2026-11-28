@@ -3,9 +3,12 @@
 import { useEffect, useState } from 'react';
 
 import { Spinner } from '@/components/ActionNotice';
-import type { ReceiptFormat } from '@/lib/order-receipt-html';
-import { DEFAULT_PRINT_SETTINGS, type PrintSettings } from '@/lib/print-settings';
-import { printOrderReceipt } from '@/lib/print-receipt';
+import {
+  DEFAULT_PRINT_SETTINGS,
+  thermalWidthLabel,
+  type PrintSettings,
+} from '@/lib/print-settings';
+import { printOrderReceipt, thermalPrinterNotReadyMessage } from '@/lib/print-receipt';
 import { getOrderReceiptPrintData } from '@/services/receipt-print-data';
 
 export function PrintReceiptDialog({
@@ -13,25 +16,32 @@ export function PrintReceiptDialog({
   open,
   onClose,
   title = 'Print receipt?',
-  body = 'Print this invoice now, or choose Not now and print later from the orders list.',
+  body = 'Print this invoice on your default printer, or choose Not now and print later from the orders list.',
+  /** When true, print the saved default printer layout as soon as data loads (no format picker). */
   autoPrintDefault = false,
+  /** When true, allow print even if invoice_prepared_at is not visible yet (just saved). */
+  forceCanPrint = false,
 }: {
   orderId: string;
   open: boolean;
   onClose: () => void;
   title?: string;
   body?: string;
-  /** When true, print the saved default format as soon as the dialog opens. */
   autoPrintDefault?: boolean;
+  forceCanPrint?: boolean;
 }) {
-  const [busy, setBusy] = useState<ReceiptFormat | 'load' | null>(null);
+  const [busy, setBusy] = useState<'load' | 'print' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<PrintSettings>(DEFAULT_PRINT_SETTINGS);
+  const [printPayload, setPrintPayload] = useState<Awaited<
+    ReturnType<typeof getOrderReceiptPrintData>
+  >['data']>(null);
 
   useEffect(() => {
     if (!open) {
       setBusy(null);
       setError(null);
+      setPrintPayload(null);
     }
   }, [open]);
 
@@ -65,14 +75,16 @@ export function PrintReceiptDialog({
         return;
       }
       setSettings(result.data.settings);
+      setPrintPayload(result.data);
       if (autoPrintDefault) {
+        if (!result.data.canPrint && !forceCanPrint) {
+          setError('Save the invoice before printing this order.');
+          setBusy(null);
+          return;
+        }
+        setBusy('print');
         try {
-          if (!result.data.canPrint) {
-            setError('Save the invoice before printing this order.');
-            setBusy(null);
-            return;
-          }
-          printOrderReceipt({
+          await printOrderReceipt({
             order: result.data.order,
             shop: result.data.shop,
             placedItems: result.data.placedItems,
@@ -80,11 +92,15 @@ export function PrintReceiptDialog({
             logoSrc: result.data.shop.logoUrl,
             settings: result.data.settings,
           });
-          setBusy(null);
-          onClose();
+          if (!cancelled) {
+            setBusy(null);
+            onClose();
+          }
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Could not print the receipt.');
-          setBusy(null);
+          if (!cancelled) {
+            setError(err instanceof Error ? err.message : 'Could not print the receipt.');
+            setBusy(null);
+          }
         }
         return;
       }
@@ -93,32 +109,36 @@ export function PrintReceiptDialog({
     return () => {
       cancelled = true;
     };
-  }, [autoPrintDefault, onClose, open, orderId]);
+  }, [autoPrintDefault, forceCanPrint, onClose, open, orderId]);
 
   if (!open) {
     return null;
   }
 
-  async function handlePrint(format: ReceiptFormat) {
-    setBusy(format);
+  async function handlePrint() {
+    setBusy('print');
     setError(null);
     try {
-      const result = await getOrderReceiptPrintData(orderId);
+      const result = printPayload
+        ? { error: null as string | null, data: printPayload }
+        : await getOrderReceiptPrintData(orderId);
       if (result.error || !result.data) {
         setError(result.error || 'Could not load the receipt.');
         setBusy(null);
         return;
       }
-      if (!result.data.canPrint) {
+      if (!result.data.canPrint && !forceCanPrint) {
         setError('Save the invoice before printing this order.');
         setBusy(null);
         return;
       }
-      printOrderReceipt({
+      setPrintPayload(result.data);
+      setSettings(result.data.settings);
+      await printOrderReceipt({
         order: result.data.order,
         shop: result.data.shop,
         placedItems: result.data.placedItems,
-        format,
+        format: result.data.settings.defaultFormat,
         logoSrc: result.data.shop.logoUrl,
         settings: result.data.settings,
       });
@@ -131,9 +151,10 @@ export function PrintReceiptDialog({
   }
 
   const disabled = Boolean(busy);
-  const primaryFormat = settings.defaultFormat;
-  const secondaryFormat: ReceiptFormat = primaryFormat === 'a4' ? 'thermal' : 'a4';
-  const labelFor = (format: ReceiptFormat) => (format === 'a4' ? 'Print A4' : 'Print thermal');
+  const isThermal = settings.defaultFormat === 'thermal';
+  const printerLabel = isThermal
+    ? `Thermal ${thermalWidthLabel(settings.thermalWidthInch)}`
+    : 'A4';
 
   return (
     <div
@@ -153,45 +174,53 @@ export function PrintReceiptDialog({
       >
         <h2 className="text-lg font-semibold text-stone-900">{title}</h2>
         <p className="mt-1.5 text-sm text-stone-600">{body}</p>
-        {error ? <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> : null}
+        {isThermal && !error ? (
+          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            Thermal {thermalWidthLabel(settings.thermalWidthInch)} is selected. Make sure the printer is
+            powered on, connected, and chosen as the system printer in the print dialog.
+          </p>
+        ) : null}
+        {error ? (
+          <div className="mt-3 space-y-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+            <p>{error}</p>
+            {isThermal && !error.startsWith('Thermal printer') ? (
+              <p className="text-red-700">{thermalPrinterNotReadyMessage(settings)}</p>
+            ) : null}
+          </div>
+        ) : null}
         <div className="mt-5 flex flex-col gap-2">
-          {busy === 'load' ? (
+          {autoPrintDefault && busy && !error ? (
             <p className="inline-flex min-h-11 items-center justify-center gap-2 text-sm text-stone-600">
-              <Spinner size={18} /> Loading print settings…
+              <Spinner size={18} />{' '}
+              {busy === 'load' ? 'Preparing print…' : `Sending to ${printerLabel}…`}
             </p>
           ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => void handlePrint(primaryFormat)}
-                disabled={disabled}
-                aria-busy={busy === primaryFormat}
-                autoFocus
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-              >
-                {busy === primaryFormat ? <Spinner size={18} /> : null}
-                {busy === primaryFormat ? 'Preparing…' : `${labelFor(primaryFormat)} (default)`}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handlePrint(secondaryFormat)}
-                disabled={disabled}
-                aria-busy={busy === secondaryFormat}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-white px-4 font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
-              >
-                {busy === secondaryFormat ? <Spinner size={18} /> : null}
-                {busy === secondaryFormat ? 'Preparing…' : labelFor(secondaryFormat)}
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={disabled}
-                className="min-h-11 w-full rounded-lg border border-stone-300 px-4 font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
-              >
-                Not now
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => void handlePrint()}
+              disabled={disabled || busy === 'load'}
+              aria-busy={busy === 'print'}
+              autoFocus
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {busy === 'load' || busy === 'print' ? <Spinner size={18} /> : null}
+              {busy === 'load'
+                ? 'Loading…'
+                : busy === 'print'
+                  ? 'Preparing…'
+                  : error
+                    ? `Retry print (${printerLabel})`
+                    : `Print (${printerLabel})`}
+            </button>
           )}
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={Boolean(busy) && autoPrintDefault && !error}
+            className="min-h-11 w-full rounded-lg border border-stone-300 px-4 font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+          >
+            {autoPrintDefault && busy && !error ? 'Cancel' : 'Not now'}
+          </button>
         </div>
       </div>
     </div>

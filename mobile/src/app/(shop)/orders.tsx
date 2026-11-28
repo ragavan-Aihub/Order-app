@@ -213,7 +213,7 @@ export default function MyOrdersScreen() {
         shopModified={shopModifiedOrderIds.has(item.id)}
         pending={pending && pendingKey === item.id}
         onOpen={() => {
-          if (pending) {
+          if (pending && pendingKey === item.id) {
             return;
           }
           runPendingNav(

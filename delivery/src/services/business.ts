@@ -22,6 +22,7 @@ export type BusinessBillHeader = {
   phone: string | null;
   email: string | null;
   address: string | null;
+  gstin: string | null;
   logoUrl: string | null;
 };
 
@@ -33,7 +34,7 @@ export async function getBusinessBillHeader(businessId: string): Promise<Busines
 
   const { data, error } = await supabase
     .from('businesses')
-    .select('business_name, phone, email, address, logo_url')
+    .select('business_name, phone, email, address, gstin, logo_url')
     .eq('id', businessId)
     .maybeSingle();
 
@@ -41,11 +42,14 @@ export async function getBusinessBillHeader(businessId: string): Promise<Busines
     throw new Error(error.message);
   }
 
+  const gstin = data?.gstin?.trim().toUpperCase() || null;
+
   return {
     name: data?.business_name?.trim() || 'Farm2Flavours',
     phone: data?.phone?.trim() || null,
     email: data?.email?.trim() || null,
     address: data?.address?.trim() || null,
+    gstin: gstin && gstin.length === 15 ? gstin : null,
     logoUrl: data?.logo_url?.trim() || null,
   };
 }

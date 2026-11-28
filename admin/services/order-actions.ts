@@ -473,6 +473,145 @@ export async function markAdminInvoicePrepared(
   return { error: null };
 }
 
+export async function waiveOrderDelivery(
+  orderId: string,
+  reason?: string | null,
+): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured) {
+    return { error: 'Supabase is not configured.' };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  if (!supabase) {
+    return { error: 'Supabase is not configured.' };
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user;
+  if (!user) {
+    return { error: 'You are not signed in as an admin.' };
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role, business_id')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (!profile || profile.role !== 'admin' || !profile.business_id) {
+    return { error: 'You are not signed in as an admin.' };
+  }
+
+  const { data: order, error: orderError } = await supabase
+    .from('orders')
+    .select('id, order_number, delivery_charge, total_amount')
+    .eq('id', orderId)
+    .eq('business_id', profile.business_id)
+    .maybeSingle();
+
+  if (orderError || !order) {
+    return { error: orderError?.message ?? 'Order not found.' };
+  }
+
+  const { error } = await supabase.rpc('admin_waive_order_delivery', {
+    p_order_id: orderId,
+    p_reason: reason?.trim() || null,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  await logAdminAudit(
+    { supabase, businessId: profile.business_id, adminUserId: user.id },
+    {
+      action: 'order.delivery_waive',
+      entityType: 'order',
+      entityId: orderId,
+      summary: `Made delivery free on order ${formatOrderNumber(order.order_number)}`,
+      details: {
+        previous_delivery_charge: order.delivery_charge,
+        previous_total: order.total_amount,
+        reason: reason?.trim() || null,
+      },
+    },
+  );
+
+  revalidateOrder(orderId);
+  return { error: null };
+}
+
+export async function restoreOrderDelivery(
+  orderId: string,
+  reason?: string | null,
+): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured) {
+    return { error: 'Supabase is not configured.' };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  if (!supabase) {
+    return { error: 'Supabase is not configured.' };
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user;
+  if (!user) {
+    return { error: 'You are not signed in as an admin.' };
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role, business_id')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (!profile || profile.role !== 'admin' || !profile.business_id) {
+    return { error: 'You are not signed in as an admin.' };
+  }
+
+  const { data: order, error: orderError } = await supabase
+    .from('orders')
+    .select('id, order_number, total_amount')
+    .eq('id', orderId)
+    .eq('business_id', profile.business_id)
+    .maybeSingle();
+
+  if (orderError || !order) {
+    return { error: orderError?.message ?? 'Order not found.' };
+  }
+
+  const { error } = await supabase.rpc('admin_restore_order_delivery', {
+    p_order_id: orderId,
+    p_reason: reason?.trim() || null,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  await logAdminAudit(
+    { supabase, businessId: profile.business_id, adminUserId: user.id },
+    {
+      action: 'order.delivery_restore',
+      entityType: 'order',
+      entityId: orderId,
+      summary: `Restored delivery on order ${formatOrderNumber(order.order_number)}`,
+      details: {
+        previous_total: order.total_amount,
+        reason: reason?.trim() || null,
+      },
+    },
+  );
+
+  revalidateOrder(orderId);
+  return { error: null };
+}
+
 export async function revertAdminOrderToPlaced(
   orderId: string,
   expectedRevision?: number | null,

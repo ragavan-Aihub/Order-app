@@ -147,7 +147,7 @@ export default function RootLayout() {
           <Stack.Screen name="auth/callback" options={{ headerShown: false, title: 'Sign in' }} />
           <Stack.Screen name="(shop)" options={{ headerShown: false }} />
           <Stack.Screen name="products" options={{ headerShown: false }} />
-          <Stack.Screen name="product/[id]" options={{ title: 'Product details' }} />
+          <Stack.Screen name="product/[id]" options={{ headerShown: false, title: 'Product details' }} />
           <Stack.Screen
             name="notification/[id]"
             options={{

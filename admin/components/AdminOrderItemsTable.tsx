@@ -112,6 +112,90 @@ function mergeDiffWithLiveItems(
   });
 }
 
+export function OrderTotalsFooter({
+  itemsSubtotal,
+  total,
+  deliveryCharge,
+  deliveryChargeListed,
+  deliveryWaived = false,
+  compareTotal,
+  onWaiveDelivery,
+  onRestoreDelivery,
+  deliveryActionDisabled = false,
+}: {
+  itemsSubtotal: number;
+  total: number;
+  deliveryCharge?: number | null;
+  deliveryChargeListed?: number | null;
+  deliveryWaived?: boolean;
+  compareTotal?: number;
+  onWaiveDelivery?: () => void;
+  onRestoreDelivery?: () => void;
+  deliveryActionDisabled?: boolean;
+}) {
+  const charged = Number(deliveryCharge ?? 0);
+  const listed = Number(deliveryChargeListed ?? 0);
+  const showDelivery = charged > 0 || listed > 0 || deliveryWaived;
+  const freeDelivery = showDelivery && charged <= 0;
+  const showWaive = Boolean(onWaiveDelivery) && !deliveryWaived && (charged > 0 || listed > 0);
+  const showRestore = Boolean(onRestoreDelivery) && deliveryWaived;
+
+  return (
+    <div className="space-y-2 border-t border-stone-200 px-3 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-base text-stone-600">
+        <span className="font-medium">Item total</span>
+        <span className="tabular-nums font-medium text-stone-900">{formatPrice(itemsSubtotal)}</span>
+      </div>
+      {showDelivery ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-base text-stone-600">
+          <span className="font-medium">Delivery</span>
+          <span className="inline-flex flex-wrap items-center justify-end gap-2">
+            {freeDelivery ? (
+              <span className="inline-flex items-center gap-2 tabular-nums font-medium">
+                {listed > 0 ? <span className="text-stone-400 line-through">{formatPrice(listed)}</span> : null}
+                <span className="font-semibold text-emerald-700">
+                  {deliveryWaived ? 'Made free' : 'Free'}
+                </span>
+              </span>
+            ) : (
+              <span className="tabular-nums font-medium text-stone-900">{formatPrice(charged)}</span>
+            )}
+            {showWaive ? (
+              <button
+                type="button"
+                disabled={deliveryActionDisabled}
+                onClick={onWaiveDelivery}
+                className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-sm font-semibold text-stone-800 hover:bg-stone-50 disabled:opacity-50"
+              >
+                Make free
+              </button>
+            ) : null}
+            {showRestore ? (
+              <button
+                type="button"
+                disabled={deliveryActionDisabled}
+                onClick={onRestoreDelivery}
+                className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-sm font-semibold text-stone-800 hover:bg-stone-50 disabled:opacity-50"
+              >
+                Restore
+              </button>
+            ) : null}
+          </span>
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <span className="text-base font-semibold text-stone-900">Total</span>
+        <div className="text-right">
+          {typeof compareTotal === 'number' && compareTotal !== total ? (
+            <p className="text-sm text-stone-500 line-through">{formatPrice(compareTotal)}</p>
+          ) : null}
+          <p className="text-lg font-semibold tabular-nums">{formatPrice(total)}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function DiffItemsTable({
   rows,
   items,
@@ -119,6 +203,14 @@ function DiffItemsTable({
   compareTotal,
   legendTitle,
   legendCompareLabel,
+  secondaryCompareTotal,
+  secondaryCompareLabel,
+  deliveryCharge,
+  deliveryChargeListed,
+  deliveryWaived = false,
+  onWaiveDelivery,
+  onRestoreDelivery,
+  deliveryActionDisabled = false,
 }: {
   rows: Array<OrderDiffTableRow & { displayQty: number; displaySubtotal: number }>;
   items: OrderItem[];
@@ -126,7 +218,33 @@ function DiffItemsTable({
   compareTotal?: number;
   legendTitle: string;
   legendCompareLabel: string;
+  secondaryCompareTotal?: number;
+  secondaryCompareLabel?: string;
+  deliveryCharge?: number | null;
+  deliveryChargeListed?: number | null;
+  deliveryWaived?: boolean;
+  onWaiveDelivery?: () => void;
+  onRestoreDelivery?: () => void;
+  deliveryActionDisabled?: boolean;
 }) {
+  const itemsSubtotal = rows
+    .filter((row) => row.kind !== 'removed')
+    .reduce((sum, row) => sum + row.displaySubtotal, 0);
+  const compareParts: string[] = [];
+  if (typeof compareTotal === 'number' && compareTotal !== total) {
+    compareParts.push(`${legendCompareLabel} ${formatPrice(compareTotal)}`);
+  }
+  if (
+    typeof secondaryCompareTotal === 'number' &&
+    secondaryCompareLabel &&
+    secondaryCompareTotal !== total &&
+    secondaryCompareTotal !== compareTotal
+  ) {
+    compareParts.push(`${secondaryCompareLabel} ${formatPrice(secondaryCompareTotal)}`);
+  }
+  if (compareParts.length > 0) {
+    compareParts.push(`Current ${formatPrice(total)}`);
+  }
   return (
     <>
       <div
@@ -147,10 +265,8 @@ function DiffItemsTable({
           <span className="h-2.5 w-2.5 rounded-sm bg-stone-400" aria-hidden />
           Removed
         </span>
-        {typeof compareTotal === 'number' && compareTotal !== total ? (
-          <span className="ml-auto font-medium text-stone-800">
-            {legendCompareLabel} {formatPrice(compareTotal)} · Current {formatPrice(total)}
-          </span>
+        {compareParts.length > 0 ? (
+          <span className="ml-auto font-medium text-stone-800">{compareParts.join(' · ')}</span>
         ) : null}
       </div>
 
@@ -208,15 +324,17 @@ function DiffItemsTable({
             })}
           </tbody>
         </table>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 px-3 py-3">
-          <span className="text-base font-semibold text-stone-900">Total</span>
-          <div className="text-right">
-            {typeof compareTotal === 'number' && compareTotal !== total ? (
-              <p className="text-sm text-stone-500 line-through">{formatPrice(compareTotal)}</p>
-            ) : null}
-            <p className="text-lg font-semibold tabular-nums">{formatPrice(total)}</p>
-          </div>
-        </div>
+        <OrderTotalsFooter
+          itemsSubtotal={itemsSubtotal}
+          total={total}
+          compareTotal={compareTotal}
+          deliveryCharge={deliveryCharge}
+          deliveryChargeListed={deliveryChargeListed}
+          deliveryWaived={deliveryWaived}
+          onWaiveDelivery={onWaiveDelivery}
+          onRestoreDelivery={onRestoreDelivery}
+          deliveryActionDisabled={deliveryActionDisabled}
+        />
       </TableScroll>
     </>
   );
@@ -233,6 +351,12 @@ export function AdminOrderItemsTable({
   confirmBaselineTotal,
   showDiff = false,
   showCustomerDiff = false,
+  deliveryCharge = null,
+  deliveryChargeListed = null,
+  deliveryWaived = false,
+  onWaiveDelivery,
+  onRestoreDelivery,
+  deliveryActionDisabled = false,
 }: {
   items: OrderItem[];
   placedItems?: OrderModificationItemSnapshot[];
@@ -247,7 +371,14 @@ export function AdminOrderItemsTable({
   confirmBaselineTotal?: number;
   showDiff?: boolean;
   showCustomerDiff?: boolean;
+  deliveryCharge?: number | null;
+  deliveryChargeListed?: number | null;
+  deliveryWaived?: boolean;
+  onWaiveDelivery?: () => void;
+  onRestoreDelivery?: () => void;
+  deliveryActionDisabled?: boolean;
 }) {
+  const itemsSubtotal = items.reduce((sum, item) => sum + Number(item.subtotal ?? 0), 0);
   const diffBaseline =
     shopDiffBaselineItems.length > 0 ? shopDiffBaselineItems : placedItems;
   const diffRows = buildOrderDiffTableRowsFromSnapshots(diffBaseline, adminCompareItems);
@@ -273,6 +404,7 @@ export function AdminOrderItemsTable({
     ? mergeDiffWithLiveItems(expandDiffWithCurrentLines(customerDiffRows, items), items)
     : [];
 
+  // One grid + one totals footer. Prefer shop invoice diff; otherwise customer-after-confirm; else plain.
   const showPlain = !useDiff && !useCustomerDiff;
 
   return (
@@ -285,10 +417,18 @@ export function AdminOrderItemsTable({
           compareTotal={placedTotal}
           legendTitle="Invoice vs order"
           legendCompareLabel="Ordered total"
+          secondaryCompareTotal={useCustomerDiff ? confirmBaselineTotal : undefined}
+          secondaryCompareLabel={useCustomerDiff ? 'At confirm' : undefined}
+          deliveryCharge={deliveryCharge}
+          deliveryChargeListed={deliveryChargeListed}
+          deliveryWaived={deliveryWaived}
+          onWaiveDelivery={onWaiveDelivery}
+          onRestoreDelivery={onRestoreDelivery}
+          deliveryActionDisabled={deliveryActionDisabled}
         />
       ) : null}
 
-      {useCustomerDiff ? (
+      {!useDiff && useCustomerDiff ? (
         <DiffItemsTable
           rows={customerRows}
           items={items}
@@ -296,6 +436,12 @@ export function AdminOrderItemsTable({
           compareTotal={confirmBaselineTotal}
           legendTitle="Customer changes after confirm"
           legendCompareLabel="At confirm"
+          deliveryCharge={deliveryCharge}
+          deliveryChargeListed={deliveryChargeListed}
+          deliveryWaived={deliveryWaived}
+          onWaiveDelivery={onWaiveDelivery}
+          onRestoreDelivery={onRestoreDelivery}
+          deliveryActionDisabled={deliveryActionDisabled}
         />
       ) : null}
 
@@ -331,10 +477,16 @@ export function AdminOrderItemsTable({
               })}
             </tbody>
           </table>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 px-3 py-3">
-            <span className="text-base font-semibold text-stone-900">Total</span>
-            <p className="text-lg font-semibold tabular-nums">{formatPrice(total)}</p>
-          </div>
+          <OrderTotalsFooter
+            itemsSubtotal={itemsSubtotal}
+            total={total}
+            deliveryCharge={deliveryCharge}
+            deliveryChargeListed={deliveryChargeListed}
+            deliveryWaived={deliveryWaived}
+            onWaiveDelivery={onWaiveDelivery}
+            onRestoreDelivery={onRestoreDelivery}
+            deliveryActionDisabled={deliveryActionDisabled}
+          />
         </TableScroll>
       ) : null}
     </div>

@@ -99,13 +99,16 @@ export function HomeHeader() {
       </Pressable>
       <Pressable
         onPress={() => {
-          if (pending) {
+          if (pending && pendingKey === 'notifications') {
             return;
           }
           runPendingNav(() => router.push('/notifications'), 'notifications');
         }}
-        disabled={pending}
-        style={({ pressed }) => [styles.bell, pressed && !pending && styles.pressed]}
+        disabled={pending && pendingKey === 'notifications'}
+        style={({ pressed }) => [
+          styles.bell,
+          pressed && !(pending && pendingKey === 'notifications') && styles.pressed,
+        ]}
         accessibilityRole="button"
         accessibilityState={{ busy: pending && pendingKey === 'notifications' }}
         accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
@@ -125,13 +128,16 @@ export function HomeHeader() {
       </Pressable>
       <Pressable
         onPress={() => {
-          if (pending) {
+          if (pending && pendingKey === 'account') {
             return;
           }
           runPendingNav(() => router.push('/account'), 'account');
         }}
-        disabled={pending}
-        style={({ pressed }) => [styles.avatar, pressed && !pending && styles.pressed]}
+        disabled={pending && pendingKey === 'account'}
+        style={({ pressed }) => [
+          styles.avatar,
+          pressed && !(pending && pendingKey === 'account') && styles.pressed,
+        ]}
         accessibilityRole="button"
         accessibilityState={{ busy: pending && pendingKey === 'account' }}
         accessibilityLabel="Account"

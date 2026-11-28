@@ -21,6 +21,7 @@ import { useAddToCart } from '@/cart/useAddToCart';
 import { CART_LIMIT_QTY, MAX_ITEM_QTY } from '@/cart/limits';
 import { showAppDialog } from '@/components/AppDialogHost';
 import { FavoriteHeart } from '@/components/FavoriteHeart';
+import { NavBackButton } from '@/components/NavBackButton';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ProductImage } from '@/components/ProductImage';
 import { ProductShareSheet } from '@/components/ProductShareSheet';
@@ -267,6 +268,14 @@ export default function ProductDetailsScreen() {
         accessibilityRole="progressbar"
         accessibilityLabel="Loading product"
       >
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={[styles.topBar, { paddingTop: insets.top }]}>
+          <NavBackButton onPress={leaveProduct} />
+          <Text style={styles.topTitle} numberOfLines={1}>
+            Product details
+          </Text>
+          <View style={styles.topBarSpacer} />
+        </View>
         <Skeleton height={280} borderRadius={0} />
         <View style={styles.body}>
           <Skeleton width="70%" height={26} />
@@ -280,13 +289,21 @@ export default function ProductDetailsScreen() {
 
   if (!product) {
     return (
-      <View style={styles.centered} onLayout={hideSplash}>
-        <Ionicons name="alert-circle-outline" size={44} color={colors.textMuted} />
-        <Text style={styles.emptyTitle}>Product not found</Text>
-        <Text style={styles.empty}>It may have been removed. Go back and pick another item.</Text>
-        <Pressable onPress={leaveProduct} style={styles.backLink} accessibilityRole="button">
-          <Text style={styles.backLinkLabel}>Back</Text>
-        </Pressable>
+      <View style={styles.screen} onLayout={hideSplash}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={[styles.topBar, { paddingTop: insets.top }]}>
+          <NavBackButton onPress={leaveProduct} />
+          <Text style={styles.topTitle} numberOfLines={1}>
+            Product details
+          </Text>
+          <View style={styles.topBarSpacer} />
+        </View>
+        <View style={styles.centered}>
+          <Ionicons name="alert-circle-outline" size={44} color={colors.textMuted} />
+          <Text style={styles.emptyTitle}>Product not found</Text>
+          <Text style={styles.empty}>It may have been removed. Go back and pick another item.</Text>
+          <NavBackButton onPress={leaveProduct} accessibilityLabel="Go back" />
+        </View>
       </View>
     );
   }
@@ -405,41 +422,29 @@ export default function ProductDetailsScreen() {
 
   return (
     <View style={[styles.screen, isCountItem && styles.screenCount]}>
-      <Stack.Screen
-        options={{
-          title: 'Product details',
-          headerBackVisible: false,
-          headerLeft: () => (
-            <Pressable
-              onPress={leaveProduct}
-              hitSlop={10}
-              style={styles.headerBack}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <Ionicons name="chevron-back" size={24} color={colors.text} />
-            </Pressable>
-          ),
-          headerRight: () => (
-            <View style={styles.headerActions}>
-              <Pressable
-                onPress={() => setShareOpen(true)}
-                style={({ pressed }) => [styles.headerIconBtn, pressed && styles.headerIconPressed]}
-                accessibilityRole="button"
-                accessibilityLabel="Share product"
-              >
-                <Ionicons name="share-social-outline" size={22} color={colors.text} />
-              </Pressable>
-              <FavoriteHeart
-                size="header"
-                on={isFavorite(product.id)}
-                busy={favoriteBusyId === product.id}
-                onPress={() => void onFavoritePress(product.id)}
-              />
-            </View>
-          ),
-        }}
-      />
+      <Stack.Screen options={{ headerShown: false, title: 'Product details' }} />
+      <View style={[styles.topBar, isCountItem && styles.topBarCount, { paddingTop: insets.top }]}>
+        <NavBackButton onPress={leaveProduct} />
+        <Text style={styles.topTitle} numberOfLines={1}>
+          Product details
+        </Text>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => setShareOpen(true)}
+            style={({ pressed }) => [styles.headerIconBtn, pressed && styles.headerIconPressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Share product"
+          >
+            <Ionicons name="share-social-outline" size={22} color={colors.text} />
+          </Pressable>
+          <FavoriteHeart
+            size="header"
+            on={isFavorite(product.id)}
+            busy={favoriteBusyId === product.id}
+            onPress={() => void onFavoritePress(product.id)}
+          />
+        </View>
+      </View>
       <ProductShareSheet
         visible={shareOpen}
         onClose={() => setShareOpen(false)}
@@ -619,14 +624,35 @@ const styles = StyleSheet.create({
   screenCount: {
     backgroundColor: colors.surface,
   },
-  headerBack: {
-    marginLeft: 4,
-    padding: 4,
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 56,
+    paddingRight: spacing.sm,
+    backgroundColor: colors.background,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    zIndex: 2,
+  },
+  topBarCount: {
+    backgroundColor: colors.surface,
+  },
+  topTitle: {
+    flex: 1,
+    marginLeft: 2,
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  topBarSpacer: {
+    width: 64,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
+    minWidth: 88,
+    justifyContent: 'flex-end',
   },
   headerIconBtn: {
     width: 44,
@@ -894,15 +920,5 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: colors.textMuted,
     textAlign: 'center',
-  },
-  backLink: {
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  backLinkLabel: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.primaryDark,
   },
 });

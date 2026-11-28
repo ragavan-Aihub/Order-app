@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { getBusiness } from '@/services/business';
 import { getShopCategories } from '@/services/categories';
 import type { ShopCategory } from '@/types/category';
+import { prefetchHomeImages } from '@/utils/prefetch-home-images';
 
 type ShopCatalogValue = {
   categoriesEnabled: boolean;
@@ -23,8 +24,14 @@ export function ShopCatalogProvider({ children }: { children: ReactNode }) {
       const [business, rows] = await Promise.all([getBusiness(), getShopCategories()]);
       const flaggedOff = business?.categories_enabled === false;
       const enabled = !flaggedOff && (Boolean(business?.categories_enabled) || rows.length > 0);
+      const next = enabled ? rows : [];
+      if (next.some((row) => row.image_url)) {
+        await prefetchHomeImages({
+          categoryImageUrls: next.map((row) => row.image_url),
+        });
+      }
       setCategoriesEnabled(enabled);
-      setCategories(enabled ? rows : []);
+      setCategories(next);
     } catch {
       setCategoriesEnabled(false);
       setCategories([]);

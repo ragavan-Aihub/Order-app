@@ -57,7 +57,14 @@ export function PrintReceiptButton({
           {label}
         </button>
       )}
-      <PrintReceiptDialog orderId={orderId} open={open} onClose={() => setOpen(false)} />
+      <PrintReceiptDialog
+        orderId={orderId}
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Printing…"
+        body="Sending this invoice to your default printer."
+        autoPrintDefault
+      />
     </>
   );
 }

@@ -75,20 +75,46 @@ export function freeDeliveryNudgeMessage(
   itemsSubtotal: number,
   shop: DeliveryShopSettings | null | undefined,
 ): string | null {
+  return freeDeliveryProgress(itemsSubtotal, shop)?.message ?? null;
+}
+
+/** Progress toward free-delivery threshold for the cart UI indicator. */
+export function freeDeliveryProgress(
+  itemsSubtotal: number,
+  shop: DeliveryShopSettings | null | undefined,
+): {
+  freeFrom: number;
+  itemsSubtotal: number;
+  /** 0–1 fill for the progress bar. */
+  progress: number;
+  remaining: number | null;
+  qualified: boolean;
+  message: string;
+} | null {
   const listed = deliveryChargeOf(shop?.delivery_charge);
   const freeFrom = freeDeliveryMinOf(shop?.free_delivery_min_order);
   if (listed <= 0 || freeFrom <= 0) {
     return null;
   }
-  const { freeQualified } = computeDeliveryBreakdown(itemsSubtotal, shop);
+  const items = Math.max(0, Math.round(itemsSubtotal * 100) / 100);
+  const { freeQualified } = computeDeliveryBreakdown(items, shop);
+  // Once free delivery is earned, hide the nudge — bill row already shows Free.
   if (freeQualified) {
-    return 'You’ve qualified for free delivery.';
-  }
-  const add = freeDeliveryNudgeAmount(itemsSubtotal, freeFrom);
-  if (add == null) {
     return null;
   }
-  return `Add ${formatPrice(add)} more for free delivery.`;
+  const remaining = freeDeliveryNudgeAmount(items, freeFrom);
+  if (remaining == null) {
+    return null;
+  }
+  const progress = Math.min(1, Math.max(0, items / freeFrom));
+  return {
+    freeFrom,
+    itemsSubtotal: items,
+    progress,
+    remaining,
+    qualified: false,
+    message: `Add ${formatPrice(remaining)} more for free delivery`,
+  };
 }
 
 export function showDeliveryRow(shop: DeliveryShopSettings | null | undefined): boolean {

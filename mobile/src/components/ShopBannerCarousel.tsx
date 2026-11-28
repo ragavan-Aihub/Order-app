@@ -127,6 +127,9 @@ export function ShopBannerCarousel({
               style={styles.image}
               contentFit="cover"
               contentPosition={{ top: `${banner.focusY}%`, left: '50%' }}
+              cachePolicy="memory-disk"
+              transition={0}
+              priority={slide === 0 ? 'high' : 'normal'}
               accessibilityLabel="Shop poster"
               onError={() =>
                 setFailed((current) => (current.includes(banner.url) ? current : [...current, banner.url]))

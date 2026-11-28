@@ -68,8 +68,9 @@ export function ProductImage({
         style={styles.image}
         contentFit="cover"
         contentPosition="center"
-        transition={180}
+        transition={0}
         cachePolicy="memory-disk"
+        priority="normal"
         recyclingKey={recyclingKey}
         accessibilityIgnoresInvertColors
         accessibilityLabel={accessibilityLabel}

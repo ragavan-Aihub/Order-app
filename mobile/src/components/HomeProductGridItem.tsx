@@ -48,10 +48,13 @@ export const HomeProductGridItem = memo(function HomeProductGridItem({
   const needsDetails = sellingTypeOf(product) !== 'quantity';
 
   const openProduct = useCallback(() => {
+    if (pending) {
+      return;
+    }
     runPendingNav(() => {
       router.push({ pathname: '/product/[id]', params: { id: product.id } });
     }, product.id);
-  }, [product.id, router, runPendingNav]);
+  }, [pending, product.id, router, runPendingNav]);
 
   const handleAdd = useCallback(() => {
     if (needsDetails) {
@@ -105,7 +108,7 @@ export const HomeProductGridItem = memo(function HomeProductGridItem({
         onFavoritePress={onFavoritePress ? () => onFavoritePress(product.id) : undefined}
       />
       {pending ? (
-        <View style={styles.pendingOverlay} pointerEvents="none" accessibilityLabel="Opening product">
+        <View style={styles.pendingOverlay} pointerEvents="auto" accessibilityLabel="Opening product">
           <ActivityIndicator size="small" color={colors.primary} />
         </View>
       ) : null}

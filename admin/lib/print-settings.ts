@@ -2,15 +2,19 @@
  * Print settings defaults follow common POS / grocery billing patterns
  * (Square, Toast, Petpooja, BillingBaba, and packing-slip invoices):
  *
- * 1. Shop — name always; logo/phone/address/email usual on invoices
+ * 1. Shop — name always; logo/phone/address/email/GSTIN usual on invoices
  * 2. Customer — name + order # always; phone/address/date usual for delivery
  * 3. Items — grocery packing slips often show Order qty vs Recd qty; rate + amount standard
  * 4. Payment — total always; method + thank-you usual
  */
 
 export type ReceiptFormat = 'a4' | 'thermal';
-export type ThermalWidthMm = 58 | 80;
+/** Thermal paper width in inches (2" ≈ 58mm, 3" ≈ 80mm). */
+export type ThermalWidthInch = 2 | 3;
 export type AfterInvoiceSavePrint = 'ask' | 'print_default' | 'skip';
+
+/** @deprecated Use ThermalWidthInch. Kept for reading older saved settings. */
+export type ThermalWidthMm = 58 | 80;
 
 export type PrintShopFields = {
   logo: boolean;
@@ -18,6 +22,7 @@ export type PrintShopFields = {
   phone: boolean;
   email: boolean;
   address: boolean;
+  gstin: boolean;
 };
 
 export type PrintCustomerFields = {
@@ -45,7 +50,7 @@ export type PrintPaymentFields = {
 export type PrintSettings = {
   defaultFormat: ReceiptFormat;
   afterInvoiceSave: AfterInvoiceSavePrint;
-  thermalWidthMm: ThermalWidthMm;
+  thermalWidthInch: ThermalWidthInch;
   shop: PrintShopFields;
   customer: PrintCustomerFields;
   items: PrintItemFields;
@@ -55,13 +60,14 @@ export type PrintSettings = {
 export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   defaultFormat: 'a4',
   afterInvoiceSave: 'ask',
-  thermalWidthMm: 80,
+  thermalWidthInch: 3,
   shop: {
     logo: true,
     name: true,
     phone: true,
     email: true,
     address: true,
+    gstin: true,
   },
   customer: {
     name: true,
@@ -84,6 +90,10 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   },
 };
 
+export function thermalWidthLabel(inches: ThermalWidthInch): string {
+  return inches === 2 ? '2 inch' : '3 inch';
+}
+
 function asBool(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
@@ -97,19 +107,35 @@ function mergeSection<T extends Record<string, boolean>>(defaults: T, raw: unkno
   return next;
 }
 
+function normalizeThermalWidthInch(source: Record<string, unknown>): ThermalWidthInch {
+  if (source.thermalWidthInch === 2 || source.thermalWidthInch === '2') {
+    return 2;
+  }
+  if (source.thermalWidthInch === 3 || source.thermalWidthInch === '3') {
+    return 3;
+  }
+  // Older saves used mm (58 ≈ 2", 80 ≈ 3").
+  if (source.thermalWidthMm === 58 || source.thermalWidthMm === '58') {
+    return 2;
+  }
+  return 3;
+}
+
 export function normalizePrintSettings(raw: unknown): PrintSettings {
   const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const defaultFormat = source.defaultFormat === 'thermal' ? 'thermal' : 'a4';
+  // Prefer explicit saved value; default to ask so prepare/modify always prompts unless configured.
   const afterInvoiceSave =
-    source.afterInvoiceSave === 'print_default' || source.afterInvoiceSave === 'skip'
+    source.afterInvoiceSave === 'print_default' ||
+    source.afterInvoiceSave === 'skip' ||
+    source.afterInvoiceSave === 'ask'
       ? source.afterInvoiceSave
       : 'ask';
-  const thermalWidthMm = source.thermalWidthMm === 58 ? 58 : 80;
 
   return {
     defaultFormat,
     afterInvoiceSave,
-    thermalWidthMm,
+    thermalWidthInch: normalizeThermalWidthInch(source),
     shop: mergeSection(DEFAULT_PRINT_SETTINGS.shop, source.shop),
     customer: mergeSection(DEFAULT_PRINT_SETTINGS.customer, source.customer),
     items: mergeSection(DEFAULT_PRINT_SETTINGS.items, source.items),
@@ -131,7 +157,7 @@ export function sanitizePrintSettingsForSave(input: PrintSettings): PrintSetting
 
 export const PRINT_SETTINGS_MARKET_NOTES = {
   shop:
-    'Most POS invoices (Square, Petpooja, BillingBaba) always print the shop name; logo and contact lines are usual on A4 invoices and optional on narrow thermal slips.',
+    'Most POS invoices (Square, Petpooja, BillingBaba) always print the shop name; logo, contact lines, and GSTIN are usual on A4 invoices and optional on narrow thermal slips. GSTIN prints only when set under Business info.',
   customer:
     'Delivery and grocery bills usually show customer name, phone, and address with the order number and date so packing and handover stay clear.',
   items:

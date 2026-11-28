@@ -13,6 +13,7 @@ export type ReceiptShop = {
   phone: string | null;
   email: string | null;
   address: string | null;
+  gstin?: string | null;
   logoUrl?: string | null;
 };
 
@@ -23,10 +24,55 @@ export type ReceiptOrder = {
   delivery_address: string;
   pincode: string;
   total_amount: number;
+  /** Charged delivery (0 when free / waived). */
+  delivery_charge?: number | null;
+  /** Listed delivery before free threshold / waive (for strikethrough). */
+  delivery_charge_listed?: number | null;
+  delivery_charge_waived?: boolean | null;
   payment_method: PaymentMethod;
   created_at: string;
   order_items: OrderItem[];
 };
+
+type BillTotals = {
+  itemsSubtotal: number;
+  listedDelivery: number;
+  chargedDelivery: number;
+  showDelivery: boolean;
+  freeDelivery: boolean;
+  total: number;
+};
+
+function billTotals(order: ReceiptOrder, lines: ReceiptLine[]): BillTotals {
+  const itemsSubtotal = lines.reduce((sum, line) => sum + Number(line.amount || 0), 0);
+  const listedDelivery = Number(order.delivery_charge_listed ?? order.delivery_charge ?? 0);
+  const chargedDelivery = Number(order.delivery_charge ?? 0);
+  const showDelivery =
+    listedDelivery > 0 || chargedDelivery > 0 || Boolean(order.delivery_charge_waived);
+  const freeDelivery = showDelivery && chargedDelivery <= 0;
+  const total = Number.isFinite(Number(order.total_amount))
+    ? Number(order.total_amount)
+    : itemsSubtotal + chargedDelivery;
+  return {
+    itemsSubtotal,
+    listedDelivery,
+    chargedDelivery,
+    showDelivery,
+    freeDelivery,
+    total,
+  };
+}
+
+function deliveryAmountHtml(totals: BillTotals): string {
+  if (totals.freeDelivery) {
+    const struck =
+      totals.listedDelivery > 0
+        ? `<span class="struck">${escapeHtml(formatInr(totals.listedDelivery))}</span>`
+        : '';
+    return `<span class="delivery-free">${struck}<span class="free-label">Free</span></span>`;
+  }
+  return escapeHtml(formatInr(totals.chargedDelivery));
+}
 
 export type { ReceiptFormat };
 
@@ -36,6 +82,13 @@ function escapeHtml(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+/** Browser "Save as PDF" uses document title as the default filename. */
+export function receiptDocumentTitle(shop: ReceiptShop, order: ReceiptOrder): string {
+  const shopName = (shop.name || 'Shop').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const orderNo = formatOrderNumber(order.order_number);
+  return `${shopName} - ${orderNo}`;
 }
 
 function paymentLabel(method: PaymentMethod): string {
@@ -89,6 +142,8 @@ const ICON_CAL =
   '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M7 2h2v2h6V2h2v2h3v18H4V4h3V2zm13 8H6v10h14V10z"/></svg>';
 const ICON_USER =
   '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M12 12a4 4 0 10-4-4 4 4 0 004 4zm0 2c-4 0-8 2-8 4v2h16v-2c0-2-4-4-8-4z"/></svg>';
+const ICON_GSTIN =
+  '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M4 4h16a1 1 0 011 1v14a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1zm2 3v2h12V7H6zm0 4v2h8v-2H6zm0 4v2h10v-2H6z"/></svg>';
 
 function itemHeaderCells(settings: PrintSettings): string {
   const cells: string[] = [];
@@ -171,6 +226,9 @@ function a4Html(
     settings.shop.address && shop.address
       ? `<div class="shop-line">${ICON_PIN}<span>${escapeHtml(shop.address)}</span></div>`
       : '',
+    settings.shop.gstin && shop.gstin
+      ? `<div class="shop-line">${ICON_GSTIN}<span>GSTIN: ${escapeHtml(shop.gstin)}</span></div>`
+      : '',
   ].join('');
 
   const customerAddress = `${order.delivery_address}${order.pincode ? `, ${order.pincode}` : ''}`;
@@ -193,11 +251,24 @@ function a4Html(
       : '',
   ].join('');
 
+  const totals = billTotals(order, lines);
+  const billBlock = settings.payment.total
+    ? `<div class="bill-totals">
+        <div class="bill-row"><span>Item total</span><span>${escapeHtml(formatInr(totals.itemsSubtotal))}</span></div>
+        ${
+          totals.showDelivery
+            ? `<div class="bill-row"><span>Delivery charges</span><span>${deliveryAmountHtml(totals)}</span></div>`
+            : ''
+        }
+        <div class="paybar"><span>To Pay</span><strong>${escapeHtml(formatInr(totals.total))}</strong></div>
+      </div>`
+    : '';
+
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Invoice #${escapeHtml(formatOrderNumber(order.order_number))}</title>
+  <title>${escapeHtml(receiptDocumentTitle(shop, order))}</title>
   <style>
     @page { size: A4; margin: 12mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -230,7 +301,13 @@ function a4Html(
     th { background: #e8f8e4; color: #166534; font-size: 12px; text-align: left; padding: 8px 8px; }
     th.num, td.num { text-align: right; white-space: nowrap; }
     td { padding: 9px 8px; border-bottom: 1px solid #e5e7eb; font-size: 13px; }
-    .paybar { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; background: #eef9ea; border-radius: 10px; padding: 12px 14px; color: #166534; font-weight: 800; font-size: 18px; }
+    .bill-totals { margin-top: 14px; }
+    .bill-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 4px; font-size: 14px; color: #3f3f46; font-weight: 600; }
+    .bill-row span:last-child { color: #18181b; font-weight: 700; }
+    .delivery-free { display: inline-flex; align-items: center; gap: 8px; }
+    .struck { color: #a1a1aa; text-decoration: line-through; font-weight: 600; }
+    .free-label { color: #15803d; font-weight: 800; }
+    .paybar { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; background: #eef9ea; border-radius: 10px; padding: 12px 14px; color: #166534; font-weight: 800; font-size: 18px; }
     .paybar strong { font-size: 22px; }
     .method { display: flex; align-items: center; gap: 8px; margin-top: 10px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
     .thanks { text-align: center; color: #3d9a45; font-weight: 800; font-size: 16px; margin: 16px 0 4px; }
@@ -255,7 +332,7 @@ function a4Html(
     <div class="body">
       <div class="title-row">
         <div>
-          <h1>Invoice</h1>
+          <h1>Bill</h1>
           ${
             settings.customer.date
               ? `<div class="date">${ICON_CAL}<span>${escapeHtml(formatBillDate(order.created_at))}</span></div>`
@@ -275,11 +352,7 @@ function a4Html(
         </thead>
         <tbody>${itemRows(lines, settings)}</tbody>
       </table>
-      ${
-        settings.payment.total
-          ? `<div class="paybar"><span>To Pay</span><strong>${escapeHtml(formatInr(order.total_amount))}</strong></div>`
-          : ''
-      }
+      ${billBlock}
       ${
         settings.payment.method
           ? `<div class="method">${ICON_CAL}<span>Payment Method: ${escapeHtml(paymentLabel(order.payment_method))}</span></div>`
@@ -298,13 +371,19 @@ function thermalHtml(
   lines: ReceiptLine[],
   settings: PrintSettings,
 ): string {
-  const width = settings.thermalWidthMm;
-  const bodyWidth = width === 58 ? '50mm' : '72mm';
+  const widthInch = settings.thermalWidthInch;
+  const isTwoInch = widthInch === 2;
+  const bodyWidth = isTwoInch ? '1.85in' : '2.8in';
+  const bodySize = isTwoInch ? '12px' : '14px';
+  const shopSize = isTwoInch ? '16px' : '18px';
+  const headSize = isTwoInch ? '11px' : '12px';
+  const totalSize = isTwoInch ? '15px' : '17px';
   const customerAddress = `${order.delivery_address}${order.pincode ? `, ${order.pincode}` : ''}`;
   const shopBlock = [
     settings.shop.phone && shop.phone ? `<div>${escapeHtml(shop.phone)}</div>` : '',
     settings.shop.email && shop.email ? `<div>${escapeHtml(shop.email)}</div>` : '',
     settings.shop.address && shop.address ? `<div>${escapeHtml(shop.address)}</div>` : '',
+    settings.shop.gstin && shop.gstin ? `<div>GSTIN: ${escapeHtml(shop.gstin)}</div>` : '',
   ].join('');
 
   const customerBlock = [
@@ -321,50 +400,63 @@ function thermalHtml(
       : '',
   ].join('');
 
+  const totals = billTotals(order, lines);
+  const billRows = settings.payment.total
+    ? `<div class="bill-row"><span>Item total</span><span>${escapeHtml(formatInr(totals.itemsSubtotal))}</span></div>
+      ${
+        totals.showDelivery
+          ? `<div class="bill-row"><span>Delivery</span><span>${deliveryAmountHtml(totals)}</span></div>`
+          : ''
+      }
+      <div class="total-row"><span>To Pay</span><span>${escapeHtml(formatInr(totals.total))}</span></div>`
+    : '';
+
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Receipt #${escapeHtml(formatOrderNumber(order.order_number))}</title>
+  <title>${escapeHtml(receiptDocumentTitle(shop, order))}</title>
   <style>
-    @page { size: ${width}mm auto; margin: 2mm; }
+    @page { size: ${widthInch}in auto; margin: 0.08in; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     html, body { margin: 0; padding: 0; background: #fff; }
     body {
       font-family: "Courier New", Courier, monospace;
       color: #111;
-      font-size: ${width === 58 ? '10px' : '11px'};
+      font-size: ${bodySize};
+      line-height: 1.4;
       width: ${bodyWidth};
       margin: 0 auto;
-      padding: 2mm;
+      padding: 0.08in;
     }
-    .section { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px dashed #999; }
+    .section { margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px dashed #999; }
     .section:last-child { border-bottom: 0; margin-bottom: 0; }
-    .section-title { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 4px; font-size: 10px; }
-    .shop-name { font-size: 14px; font-weight: 700; margin: 0 0 4px; text-align: center; }
+    .shop-name { font-size: ${shopSize}; font-weight: 700; margin: 0 0 6px; text-align: center; line-height: 1.25; }
     .center { text-align: center; }
-    .muted { color: #444; }
+    .center div, .section > div { margin-top: 2px; }
+    .muted { color: #333; }
     table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 3px 1px; vertical-align: top; }
-    th { font-size: 9px; text-align: left; border-bottom: 1px solid #111; }
+    th, td { padding: 5px 2px; vertical-align: top; font-size: ${bodySize}; line-height: 1.35; }
+    th { font-size: ${headSize}; text-align: left; border-bottom: 1px solid #111; font-weight: 700; }
     th.num, td.num { text-align: right; white-space: nowrap; }
     td.item { width: 34%; word-break: break-word; }
-    .total-row { display: flex; justify-content: space-between; font-weight: 700; font-size: 13px; margin-top: 6px; }
-    .thanks { text-align: center; margin-top: 8px; font-weight: 700; }
+    .bill-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
+    .delivery-free { display: inline-flex; align-items: center; gap: 6px; }
+    .struck { text-decoration: line-through; color: #666; }
+    .free-label { font-weight: 700; }
+    .total-row { display: flex; justify-content: space-between; font-weight: 700; font-size: ${totalSize}; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #999; }
+    .thanks { text-align: center; margin-top: 10px; font-weight: 700; font-size: ${bodySize}; }
   </style>
 </head>
 <body>
   <div class="section">
-    <div class="section-title">1. Shop details</div>
     ${settings.shop.name ? `<div class="shop-name">${escapeHtml(shop.name)}</div>` : ''}
     <div class="center muted">${shopBlock}</div>
   </div>
   <div class="section">
-    <div class="section-title">2. Customer details</div>
     ${customerBlock}
   </div>
   <div class="section">
-    <div class="section-title">3. Item details</div>
     <table>
       <thead>
         <tr>${thermalItemHeaderCells(settings)}</tr>
@@ -373,12 +465,7 @@ function thermalHtml(
     </table>
   </div>
   <div class="section">
-    <div class="section-title">4. Payment details</div>
-    ${
-      settings.payment.total
-        ? `<div class="total-row"><span>To Pay</span><span>${escapeHtml(formatInr(order.total_amount))}</span></div>`
-        : ''
-    }
+    ${billRows}
     ${settings.payment.method ? `<div>Payment: ${escapeHtml(paymentLabel(order.payment_method))}</div>` : ''}
     ${settings.payment.thanks ? `<div class="thanks">Thank you!</div>` : ''}
   </div>
