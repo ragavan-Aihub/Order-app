@@ -108,6 +108,11 @@ Last updated: 18 Nov 2026. Operator pending list: [go-live-checklist.md](go-live
 - **What:** Customers tap **Notify me** on coming-soon products (one tap, optional Settings prompt if notifications off). Admin **Notify me demand** on Products lists name, mobile, and counts; flipping **Coming soon → Available** sends push and clears the wait list.
 - **Docs:** `supabase/documentation/push-notifications.md` (product-available section).
 
+## Platform / next-level (planning only)
+
+- **Status:** Idea — market gate first. See [platform-next-level-plan.md](platform-next-level-plan.md).
+- **What:** Direct B2B SaaS for many specialty home-delivery shops (signup, site, vertical, billing, own stack later). Do not start that build until Phase 0 go/no-go in that doc says FULL GO.
+
 ## Phase 2
 
 ### Voice ordering
