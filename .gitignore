@@ -46,3 +46,5 @@ yarn-error.*
 /android
 mobile/ios
 mobile/android
+.vercel
+.env*
