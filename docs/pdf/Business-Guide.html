@@ -227,7 +227,7 @@ li {
 <td>Android phone (installed as an app)</td>
 </tr>
 </tbody></table>
-<p>The customer app carries <strong>your</strong> business name, logo, welcome photo, products and prices, so the same system can serve any business. Home posters are separate and are set under Announcements. You manage products, prices, orders and customers in the admin panel. The delivery app uses the <strong>same admin login</strong> (email and password) for staff on the road.</p>
+<p>The customer app carries <strong>your</strong> business name, logo, products and prices, so the same system can serve any business. Home posters are set under Announcements. You manage products, prices, orders and customers in the admin panel. The delivery app uses the <strong>same admin login</strong> (email and password) for staff on the road.</p>
 <p>The delivery app is optional. Many shops run deliveries from the admin panel only; use the delivery app when drivers need a phone-first list, maps links, swipe-to-advance status, and UPI QR at the door.</p>
 <p>Both parts share one online database. When a customer places an order in the app, it appears in the admin panel at once. When the shop changes the order status in the admin panel, the customer sees it in the app.</p>
 <p><strong>How an order flows:</strong></p>
@@ -262,7 +262,7 @@ li {
 </tr>
 <tr>
 <td><strong>Open order</strong></td>
-<td>An order that is still <strong>Placed</strong> or <strong>Confirmed</strong>. Customers can modify open orders. They can cancel only while the order is Placed.</td>
+<td>An order that is still <strong>Placed</strong> or <strong>Confirmed</strong>. Customers can modify open orders. They can cancel while the order is Placed or Confirmed.</td>
 </tr>
 <tr>
 <td><strong>Modify</strong></td>
@@ -274,7 +274,11 @@ li {
 </tr>
 <tr>
 <td><strong>Shop modified</strong></td>
-<td>The shop changed items on an open order. The customer sees a tag until they review what changed.</td>
+<td>In the customer app: the shop saved an invoice that differs from the original order. The customer sees a tag until they review what changed.</td>
+</tr>
+<tr>
+<td><strong>Invoice</strong></td>
+<td>In the admin panel: billed quantities and total on the same order. Ordered lines stay on record so you can see the difference.</td>
 </tr>
 <tr>
 <td><strong>Coming soon</strong></td>
@@ -307,10 +311,6 @@ li {
 <tr>
 <td><strong>Category</strong></td>
 <td>An optional group of products (for example, Sweets, Spices, Oils). Customers see categories as filters on Home, including while they search.</td>
-</tr>
-<tr>
-<td><strong>Welcome photo</strong></td>
-<td>The wide picture on the customer sign-in screen. It is not the home poster.</td>
 </tr>
 <tr>
 <td><strong>Poster</strong></td>
@@ -466,7 +466,7 @@ li {
 <p><strong>Steps:</strong> in <strong>Orders</strong>, tap <strong>Cancel</strong> on the order. Or open the order and choose <strong>Cancel order</strong> from the &quot;...&quot; menu. Confirm with <strong>Cancel order</strong>.</p>
 <p><strong>Rules:</strong></p>
 <ul>
-<li>Customers can cancel only while the order is <strong>Placed</strong>. Once the shop confirms it, the Cancel option disappears. The customer can still modify the order until it is Out for delivery, or call the shop to cancel.</li>
+<li>Customers can cancel while the order is <strong>Placed</strong> or <strong>Confirmed</strong>. Once it is Out for delivery, Cancel disappears. The customer can still modify until it is Out for delivery, or call the shop after that.</li>
 <li>A customer can cancel at most <strong>3 orders in 24 hours</strong>. After that the app says &quot;Cancel limit reached for today. Please contact the shop to cancel this order.&quot; Cancellations done by the shop do not count.</li>
 <li>These limits apply only to customers. The admin panel can cancel or change any order at any time.</li>
 <li>The reason is saved as &quot;Customer requested&quot;. The customer is not asked to type a reason.</li>
@@ -582,17 +582,21 @@ li {
 <li><strong>Payment</strong> panel (see below).</li>
 <li><strong>Customer</strong>: name, mobile, source, and a link to the customer&#39;s history.</li>
 <li><strong>Delivery</strong>: address, pincode and any order notes.</li>
-<li><strong>Items</strong> with quantity, price, subtotal and total.</li>
+<li><strong>Invoice</strong> with ordered qty, invoice qty, amount and total. When billed lines differ from the original order, the table shows added, removed, and qty-changed lines.</li>
 </ol>
-<h4>Changing items on an open order</h4>
-<p>While the order is <strong>Placed</strong> or <strong>Confirmed</strong>, open the order and use <strong>Modify order</strong> on the Items section when a customer asks for a change (same rules as the customer app: not after Out for delivery or Delivered). Most orders are left as placed.</p>
+<h4>Preparing the invoice (order qty vs delivery qty)</h4>
+<p>Homemade shops often pack a different qty than the customer ordered, drop a line, or add a line. Do that on the <strong>invoice</strong>, not by rewriting the customer’s request.</p>
+<p>While the order is <strong>Placed</strong>, <strong>Confirmed</strong>, or <strong>Out for delivery</strong>, open the order and use <strong>Prepare invoice</strong> (or <strong>Update invoice</strong> if you already saved one). <strong>Mark out for delivery</strong> stays off until the invoice is saved — even if billed qty matches what the customer ordered. After <strong>Delivered</strong> or <strong>Cancelled</strong>, the invoice is locked. Cancel the whole order from the status menu, not by clearing lines.</p>
 <ol>
-<li>Tap <strong>Modify order</strong>. The items table switches to an editable list with product search.</li>
-<li>Add, remove or change quantities.</li>
-<li>Tap <strong>Review &amp; update</strong>, check the totals, optionally add a short reason for the customer, then confirm <strong>Update order</strong>.</li>
-<li>Tap <strong>Cancel</strong> to leave without saving.</li>
+<li>Tap <strong>Prepare invoice</strong>. Ordered qty stays visible on each line.</li>
+<li>Change invoice qty (for Kg/Liter you can type values such as 0.70), add products, or remove a line with trash. Minus does not delete the line.</li>
+<li>Tap <strong>Review invoice</strong>, check ordered vs billed totals, optionally add a short reason for the customer, then <strong>Save invoice</strong>.</li>
+<li>After save, print follows <strong>Print settings</strong> (sidebar): ask for A4/thermal, auto-print the default design, or skip. You can still print later from the orders list or order detail.</li>
+<li>Open <strong>Print settings</strong> to change default design (A4 or thermal), thermal width (80mm/58mm), after-save behavior, and which fields appear in each receipt section (shop, customer, items, payment). Defaults match common POS invoices; required fields stay locked.</li>
+<li>Tap <strong>Cancel</strong> to leave without saving. <strong>Reset to original order</strong> restores billed lines to the original request (customer edits from before the shop invoice are kept).</li>
 </ol>
-<p>Payment method and whether the order is paid do not change automatically. If the total went up or down, use the payment panel or collect/refund manually. The customer sees a <strong>Shop modified</strong> notice in the app with a before/after summary. These edits do not use up the customer&#39;s 5 self-service modifications.</p>
+<p>Saving the invoice updates the live order so the customer app shows billed qty and total (no app update needed). The original order stays in history. The customer sees <strong>Shop modified</strong> and <strong>View changes</strong> (added, removed, qty, old/new total). These invoice saves do not use up the customer&#39;s 5 self-service modifications. After the first shop invoice save, the customer cannot keep modifying that order in the app.</p>
+<p>Payment method and whether the order is paid do not change automatically. If the total went up or down, use the payment panel or collect/refund manually. Printed receipts and the delivery bill PDF show <strong>Order qty</strong> and <strong>Recd qty</strong> (billed) on each line, plus rate and amount.</p>
 <h4>Moving an order to the next status</h4>
 <p>The <strong>Order status</strong> panel shows the four steps with the date and time under each completed step. Use the green button for the next step:</p>
 <table>
@@ -611,7 +615,7 @@ li {
 <tr>
 <td>Confirmed</td>
 <td><strong>Mark out for delivery</strong></td>
-<td>&quot;Mark order #N as Out for delivery?&quot;</td>
+<td>Only after the invoice is saved. &quot;Mark order #N as Out for delivery?&quot;</td>
 </tr>
 <tr>
 <td>Out for delivery</td>
@@ -811,8 +815,9 @@ li {
 <h3>4.9 Profile</h3>
 <p>Open <strong>Profile</strong> in the menu to set what prints on the delivery bill and what customers see when they sign in.</p>
 <ul>
-<li><strong>Logo</strong> (JPG, PNG, WebP or GIF), <strong>welcome photo</strong>, <strong>business name</strong>, <strong>phone</strong>, <strong>email</strong>, and <strong>address</strong>.</li>
-<li>The welcome photo is the wide picture on the customer sign-in screen. The whole picture is shown. Remove it to hide that strip. Home posters are set under <strong>Announcements</strong>, not here.</li>
+<li><strong>Logo</strong> (JPG, PNG, WebP or GIF), <strong>business name</strong>, <strong>phone</strong>, <strong>email</strong>, and <strong>address</strong>.</li>
+<li><strong>Create app icon</strong> crops a square from the logo. <strong>Download PNG files</strong> gives a colour home-screen icon and a white alert icon. <strong>Save for this shop</strong> stores those files. The next customer app build uses them as the home-screen icon and the phone-alert icon. Phones keep the old icon until that build is installed.</li>
+<li>Home posters are set under <strong>Announcements</strong>, not here.</li>
 <li>Tap <strong>Save</strong>. You see <strong>Saved successfully</strong>, then the page closes and you are back on the Dashboard.</li>
 <li>The customer app uses the business name. The logo, phone, email, and address on the bill come from this page.</li>
 </ul>
@@ -919,10 +924,6 @@ li {
 <td>Optional. Shown to customers as a fixed chip row under search on Home, including on the search screen.</td>
 </tr>
 <tr>
-<td>Welcome photo</td>
-<td>Optional. Sign-in screen only. Set on Profile.</td>
-</tr>
-<tr>
 <td>Home posters</td>
 <td>Optional, up to 8. Set under Announcements. Shown under the categories when turned on. A phone alert is sent only for posters you switch on at publish time.</td>
 </tr>
@@ -961,7 +962,7 @@ Shop status may be <strong>Shop is closed</strong>. They can still update an ord
 <p><strong>Why can&#39;t a customer modify their order?</strong>
 The order is no longer open (it is Out for delivery, Delivered or Cancelled), or it has already been modified 5 times. If the order is still Placed, the customer can cancel it instead.</p>
 <p><strong>Why can&#39;t a customer cancel their order?</strong>
-Either the shop has already confirmed it (customers can cancel only while it is Placed), or the customer has cancelled 3 orders in the last 24 hours. The shop can cancel it from the admin panel.</p>
+Either the order is already Out for delivery (customers can cancel while it is Placed or Confirmed), or the customer has cancelled 3 orders in the last 24 hours. The shop can cancel it from the admin panel.</p>
 <p><strong>Why does the app say an order is already open for this address?</strong>
 Each address can have only one open order. The customer can modify that order, or choose or add another address.</p>
 <p><strong>Why is a step time missing in the app?</strong>

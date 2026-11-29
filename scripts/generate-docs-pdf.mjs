@@ -24,6 +24,12 @@ const guides = [
     output: join(root, 'docs/pdf/Technical-Guide.pdf'),
     footer: 'Technical Guide',
   },
+  {
+    title: 'Next-Level Order Platform — Vision, Market & Project Proposal',
+    input: join(root, 'docs/platform-vision-proposal.md'),
+    output: join(root, 'docs/pdf/Platform-Vision-Proposal.pdf'),
+    footer: 'Platform Vision Proposal',
+  },
 ];
 
 function stripFrontmatter(markdown) {

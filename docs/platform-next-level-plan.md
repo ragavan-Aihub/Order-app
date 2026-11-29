@@ -3,6 +3,7 @@
 **Status:** Planning only. No build until Phase 0 clears.  
 **Decision locked:** Direct B2B SaaS to many shops (model A) — not white-label resellers first.  
 **Beachhead assumed:** India, **single-brand specialty home delivery** (farm foods, sweets, spices, niche grocery / home products) — closest to what this repo already does.  
+**Full proposal PDF (for approval):** [pdf/Platform-Vision-Proposal.pdf](pdf/Platform-Vision-Proposal.pdf) — source [platform-vision-proposal.md](platform-vision-proposal.md).  
 **Last updated:** 29 November 2026 (Asia/Calcutta).
 
 ---

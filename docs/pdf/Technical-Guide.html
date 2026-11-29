@@ -1432,7 +1432,7 @@ cp admin/.env.example admin/.env
 </tr>
 <tr>
 <td>Bill</td>
-<td><code>shareDeliveryBill</code> builds an invoice PDF (<code>expo-print</code>) and opens the share sheet (<code>expo-sharing</code>). File name is <code>{business name}-{order number}.pdf</code>. Header comes from <code>businesses</code> (name, phone, email, address, logo). Line unit price is <code>order_items.product_price</code>. After a successful mark-delivered (not payment-only), the modal asks WhatsApp or Not now. <strong>Bill</strong> is also on orders that are out for delivery or delivered. The PDF is not sent automatically.</td>
+<td><code>shareDeliveryBill</code> builds an invoice PDF (<code>expo-print</code>) and opens the share sheet (<code>expo-sharing</code>). File name is <code>{business name}-{order number}.pdf</code>. Header comes from <code>businesses</code> (name, phone, email, address, logo). Lines show <strong>Order qty</strong> (placed snapshot from <code>order_modifications</code>) and <strong>Recd qty</strong> (live <code>order_items</code>), plus rate and amount. After a successful mark-delivered (not payment-only), the modal asks WhatsApp or Not now. <strong>Bill</strong> is also on orders that are out for delivery or delivered. The PDF is not sent automatically. Admin browser print (A4/thermal) uses <code>businesses.print_settings</code> (default format, after-invoice-save behavior, thermal width, section field toggles) from <strong>Print settings</strong>.</td>
 </tr>
 <tr>
 <td>UX</td>
