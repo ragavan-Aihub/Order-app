@@ -56,6 +56,12 @@ import {
   markExpectingCartItems,
   shouldHoldEmptyCart,
 } from '@/notifications/available-product-order';
+import {
+  isModifyOpening,
+  modifyOpeningLabel,
+  setModifyOpening,
+  subscribeModifyOpening,
+} from '@/cart/modify-opening';
 import { useTopInset } from '@/utils/safe-area';
 
 export default function CartScreen() {
@@ -96,6 +102,8 @@ export default function CartScreen() {
   const [minOrderAmount, setMinOrderAmount] = useState(0);
   const [shop, setShop] = useState<Business | null>(null);
   const [footerHeight, setFooterHeight] = useState(96);
+  const [modifyOpening, setModifyOpeningUi] = useState(isModifyOpening);
+  const [modifyLabel, setModifyLabel] = useState(modifyOpeningLabel);
   const discarding = useRef(false);
   const leaving = useRef(false);
   const swipeables = useRef(new Map<string, Swipeable>());
@@ -156,15 +164,26 @@ export default function CartScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      let active = true;
       loadAddress().catch(() => undefined);
-      void getSignedInUser().then((user) => setSignedIn(Boolean(user)));
+      void getSignedInUser().then((user) => {
+        if (active) {
+          setSignedIn(Boolean(user));
+        }
+      });
       void refreshBusiness()
         .then((nextShop) => {
+          if (!active) {
+            return;
+          }
           setShop(nextShop);
           setClosedMessage(shopClosedMessage(nextShop));
           setMinOrderAmount(minOrderAmountOf(nextShop?.min_order_amount));
         })
         .catch(() => {
+          if (!active) {
+            return;
+          }
           setShop(null);
           setClosedMessage(null);
           setMinOrderAmount(0);
@@ -172,25 +191,35 @@ export default function CartScreen() {
       if (items.length === 0 && !leaving.current && !shouldHoldEmptyCart()) {
         router.replace('/home');
       }
+      return () => {
+        active = false;
+      };
     }, [items.length, loadAddress, router]),
   );
+
+  useEffect(() => subscribeModifyOpening(() => {
+    setModifyOpeningUi(isModifyOpening());
+    setModifyLabel(modifyOpeningLabel());
+  }), []);
 
   useEffect(() => {
     if (items.length > 0) {
       clearExpectingCartItems();
+      setModifyOpening(false);
       return;
     }
-    if (!shouldHoldEmptyCart()) {
+    if (!shouldHoldEmptyCart() && !modifyOpening) {
       return;
     }
     const timer = setTimeout(() => {
       clearExpectingCartItems();
-      if (!leaving.current) {
+      setModifyOpening(false);
+      if (!leaving.current && items.length === 0) {
         router.replace('/home');
       }
-    }, 4000);
+    }, modifyOpening ? 12000 : 4000);
     return () => clearTimeout(timer);
-  }, [items.length, router]);
+  }, [items.length, modifyOpening, router]);
 
   useFocusEffect(
     useCallback(
@@ -213,6 +242,7 @@ export default function CartScreen() {
       }
       promptedOpenOrderModify.current = openOrder.id;
       markExpectingCartItems();
+      // Confirm first so users understand why edit cart opens; checks stay in background after.
       goModifyOrder(openOrder, beginEditOrder, { additions: items });
     }, [beginEditOrder, blockedByOpenOrder, items, openOrder, openOrderReady]),
   );
@@ -243,17 +273,26 @@ export default function CartScreen() {
   const underMinOrder = belowMinOrder(billTotalForMinCheck(totalAmount, shop), minOrderAmount);
 
   if (items.length === 0) {
+    const loadingModify = modifyOpening || shouldHoldEmptyCart();
     return (
-      <View style={[styles.screen, styles.blocked]}>
+      <View style={[styles.screen, styles.blocked]} accessibilityLabel={loadingModify ? modifyLabel : 'Cart'}>
         <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={styles.loadingTitle}>
+          {loadingModify ? modifyLabel : 'Checking cart…'}
+        </Text>
+        {loadingModify ? (
+          <Text style={styles.loadingHint}>This can take a few seconds</Text>
+        ) : null}
       </View>
     );
   }
 
   if (blockedByOpenOrder) {
     return (
-      <View style={[styles.screen, styles.blocked]}>
+      <View style={[styles.screen, styles.blocked]} accessibilityLabel="Opening your open order">
         <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={styles.loadingTitle}>Opening your order…</Text>
+        <Text style={styles.loadingHint}>This can take a few seconds</Text>
       </View>
     );
   }
@@ -735,6 +774,21 @@ const styles = StyleSheet.create({
   blocked: {
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+  },
+  loadingTitle: {
+    marginTop: spacing.xs,
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.text,
+    textAlign: 'center',
+  },
+  loadingHint: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textMuted,
+    textAlign: 'center',
   },
   header: {
     flexDirection: 'row',

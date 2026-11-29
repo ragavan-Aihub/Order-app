@@ -363,6 +363,7 @@ export function cartItemsFromOrder(order: OrderWithItems, catalog: Product[]): C
     .filter((item) => item.quantity > 0 && item.product_name)
     .map((item) => {
       const live = catalog.find((row) => row.id === item.product_id);
+      const sellingType = item.selling_type ?? live?.selling_type ?? null;
       const product: Product = {
         id: live?.id ?? item.product_id ?? item.id,
         business_id: live?.business_id ?? order.business_id,
@@ -372,10 +373,19 @@ export function cartItemsFromOrder(order: OrderWithItems, catalog: Product[]): C
         image_url: live?.image_url ?? null,
         available: true,
         active: true,
+        selling_type: sellingType,
+        selling_unit: item.selling_unit ?? live?.selling_unit ?? null,
         created_at: live?.created_at ?? item.created_at,
         updated_at: live?.updated_at ?? item.created_at,
       };
-      return { product, quantity: item.quantity };
+      return {
+        product,
+        quantity: item.quantity,
+        weightGrams: item.weight_grams ?? item.pack_weight_grams ?? null,
+        volumeMl: item.volume_ml ?? null,
+        packOptionId: null,
+        packWeightGrams: item.pack_weight_grams ?? null,
+      };
     });
 }
 

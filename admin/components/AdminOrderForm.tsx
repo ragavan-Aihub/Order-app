@@ -15,7 +15,6 @@ import { useRouter } from 'next/navigation';
 
 import { Spinner, useActionNotice } from '@/components/ActionNotice';
 import { AddressFields, type AddressFieldsValue } from '@/components/AddressFields';
-import { DuplicateCustomerDialog } from '@/components/DuplicateCustomerDialog';
 import { BrowserAddressDecoy, NoFillInput } from '@/components/NoBrowserFill';
 import { PaymentMethodPicker, type PaymentChoice } from '@/components/PaymentMethodPicker';
 import { AdminQtyStepper } from '@/components/AdminQtyStepper';
@@ -33,7 +32,13 @@ import {
   weightOptionPrice,
 } from '@/lib/selling-units';
 import { lineStockUnits, stockLimitOf } from '@/lib/stock';
-import { createAdminOrder, createCustomer, deleteCustomer, findCustomerByMobile } from '@/services/customer-actions';
+import {
+  createAdminOrder,
+  createCustomer,
+  deleteCustomer,
+  findCustomerByMobile,
+  type ExistingCustomerMatch,
+} from '@/services/customer-actions';
 import type { CustomerAddress, CustomerListItem } from '@/services/customers';
 import { composeAddressLine, isValidPincode, stateFromPincode, type AddressLabel } from '@/types/address';
 import { ADMIN_CUSTOMER_SOURCE, customerSourceLabel, normalizeMobile } from '@/types/customer';
@@ -44,8 +49,15 @@ import type { DeliveryShopSettings } from '@/lib/delivery-charge';
 
 type CustomerOption = Pick<
   CustomerListItem,
-  'id' | 'name' | 'mobile' | 'orderCount' | 'defaultAddress' | 'source'
+  'id' | 'name' | 'mobile' | 'orderCount' | 'defaultAddress' | 'source' | 'auth_user_id'
 >;
+
+function bookForPerson(books: CustomerAddress[], person: CustomerOption) {
+  return books.filter(
+    (item) =>
+      item.customer_id === person.id || (person.auth_user_id && item.user_id === person.auth_user_id),
+  );
+}
 
 type AdminOrderFormProps = {
   customers: CustomerOption[];
@@ -193,7 +205,11 @@ export function AdminOrderForm({
     return `${productRowIdPrefix}-${productRowSeq.current}`;
   }, [productRowIdPrefix]);
   const initialPerson = initialCustomers.find((person) => person.id === selectedCustomerId);
-  const initialBook = initialAddresses.filter((item) => item.customer_id === selectedCustomerId);
+  const initialBook = initialAddresses.filter(
+    (item) =>
+      item.customer_id === selectedCustomerId ||
+      (initialPerson?.auth_user_id && item.user_id === initialPerson.auth_user_id),
+  );
   const initialPreferred = initialBook.find((item) => item.is_default) ?? initialBook[0];
 
   const [people, setPeople] = useState(initialCustomers);
@@ -220,15 +236,23 @@ export function AdminOrderForm({
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [duplicate, setDuplicate] = useState<CustomerOption | null>(null);
+  const [mobileMatches, setMobileMatches] = useState<ExistingCustomerMatch[]>([]);
+  const [matchCustomerId, setMatchCustomerId] = useState('');
+  const [matchAddressId, setMatchAddressId] = useState('');
   const [ignoredMobile, setIgnoredMobile] = useState('');
   const peopleRef = useRef(people);
   peopleRef.current = people;
 
   const selected = people.find((person) => person.id === customerId) ?? null;
+  const googleLinked = Boolean(selected?.auth_user_id);
   const book = useMemo(
-    () => books.filter((item) => item.customer_id === customerId),
-    [books, customerId],
+    () =>
+      books.filter(
+        (item) =>
+          item.customer_id === customerId ||
+          (selected?.auth_user_id && item.user_id === selected.auth_user_id),
+      ),
+    [books, customerId, selected?.auth_user_id],
   );
   const activeAddressId = addressId || book.find((item) => item.is_default)?.id || book[0]?.id || '';
   const activeAddressPreview =
@@ -240,7 +264,8 @@ export function AdminOrderForm({
     Boolean(activeAddressPreview) &&
     normalizeMobile(activeAddressPreview?.mobile ?? selected?.mobile ?? '').length !== 10;
   const needAddressFields =
-    creatingCustomer || differentAddress || (!!selected && book.length === 0) || savedAddressNeedsReceiver;
+    !googleLinked &&
+    (creatingCustomer || differentAddress || (!!selected && book.length === 0) || savedAddressNeedsReceiver);
 
   const customerMatches = useMemo(() => {
     const needle = customerQuery.trim().toLowerCase();
@@ -338,36 +363,41 @@ export function AdminOrderForm({
   const showCustomerIssue = attempted && (customerMissing || addressMissing);
   const showProductsIssue = attempted && productsMissing;
 
-  function applyCustomer(person: CustomerOption) {
-    const nextBook = books.filter((item) => item.customer_id === person.id);
-    const preferred = nextBook.find((item) => item.is_default) ?? nextBook[0];
+  function applyCustomer(
+    person: CustomerOption,
+    preferredAddressId?: string,
+    addressBook?: CustomerAddress[],
+  ) {
+    const nextBook = addressBook ?? bookForPerson(books, person);
+    const preferred =
+      (preferredAddressId ? nextBook.find((item) => item.id === preferredAddressId) : null) ??
+      nextBook.find((item) => item.is_default) ??
+      nextBook[0];
     setCustomerId(person.id);
     setCreatingCustomer(false);
     setDraftSaved(false);
     setCustomerQuery('');
-    setDuplicate(null);
+    setMobileMatches([]);
+    setMatchCustomerId('');
+    setMatchAddressId('');
     setIgnoredMobile('');
     setName(person.name ?? '');
     setMobile(person.mobile ?? '');
     setAddressId(preferred?.id ?? '');
     setShip(fromBook(preferred, person));
-    setDifferentAddress(!preferred);
+    setDifferentAddress(Boolean(person.auth_user_id) ? false : !preferred);
   }
 
-  function pickCustomer(person: CustomerOption) {
-    applyCustomer(person);
+  function pickCustomer(
+    person: CustomerOption,
+    preferredAddressId?: string,
+    addressBook?: CustomerAddress[],
+  ) {
+    applyCustomer(person, preferredAddressId, addressBook);
     setChangingCustomer(false);
   }
 
-  function mergeFoundCustomer(match: {
-    id: string;
-    name: string | null;
-    mobile: string | null;
-    source: string;
-    orderCount: number;
-    defaultAddress: string | null;
-    addresses: CustomerAddress[];
-  }): CustomerOption {
+  function mergeFoundCustomer(match: ExistingCustomerMatch): CustomerOption {
     const person: CustomerOption = {
       id: match.id,
       name: match.name,
@@ -375,6 +405,7 @@ export function AdminOrderForm({
       source: match.source,
       orderCount: match.orderCount,
       defaultAddress: match.defaultAddress,
+      auth_user_id: match.auth_user_id ?? null,
     };
     setPeople((current) => (current.some((item) => item.id === person.id) ? current : [person, ...current]));
     setBooks((current) => {
@@ -384,12 +415,33 @@ export function AdminOrderForm({
     return person;
   }
 
+  function applyMobileMatch() {
+    const match =
+      mobileMatches.find((item) => item.id === matchCustomerId) ?? mobileMatches[0] ?? null;
+    if (!match) {
+      return;
+    }
+    const person = mergeFoundCustomer(match);
+    const addressId =
+      matchAddressId ||
+      match.addresses.find((item) => item.is_default)?.id ||
+      match.addresses[0]?.id ||
+      '';
+    pickCustomer(person, addressId || undefined, match.addresses);
+  }
+
+  function clearMobileMatches() {
+    setMobileMatches([]);
+    setMatchCustomerId('');
+    setMatchAddressId('');
+  }
+
   function startNewCustomer() {
     setCustomerId('');
     setCreatingCustomer(true);
     setDraftSaved(false);
     setCustomerQuery('');
-    setDuplicate(null);
+    clearMobileMatches();
     setIgnoredMobile('');
     setName('');
     setMobile('');
@@ -398,38 +450,70 @@ export function AdminOrderForm({
     setDifferentAddress(false);
   }
 
+  function ingestMobileLookup(result: Awaited<ReturnType<typeof findCustomerByMobile>>) {
+    const list = result.customers?.length ? result.customers : result.customer ? [result.customer] : [];
+    if (list.length === 0) {
+      clearMobileMatches();
+      return;
+    }
+    for (const match of list) {
+      mergeFoundCustomer(match);
+    }
+    // Prefer a Google match that already has addresses; otherwise first address across all matches.
+    const preferred =
+      list.find((item) => item.auth_user_id && item.addresses.length > 0) ??
+      list.find((item) => item.addresses.length > 0) ??
+      list[0];
+    const preferredAddress =
+      preferred.addresses.find((item) => item.is_default) ?? preferred.addresses[0] ?? null;
+    setMobileMatches(list);
+    setMatchCustomerId(preferred.id);
+    setMatchAddressId(preferredAddress?.id ?? '');
+  }
+
   useEffect(() => {
     if (!creatingCustomer) {
-      setDuplicate(null);
       return;
     }
     const digits = normalizeMobile(mobile);
     if (digits.length !== 10) {
-      setDuplicate(null);
+      clearMobileMatches();
       return;
     }
     if (ignoredMobile === digits) {
       return;
     }
-    const local = peopleRef.current.find((person) => normalizeMobile(person.mobile ?? '') === digits);
-    if (local) {
-      setDuplicate(local);
-      return;
-    }
     let cancelled = false;
     findCustomerByMobile(digits).then((result) => {
-      if (cancelled || !result.customer) {
+      if (cancelled) {
         return;
       }
-      const person = mergeFoundCustomer(result.customer);
-      if (!cancelled) {
-        setDuplicate(person);
-      }
+      ingestMobileLookup(result);
     });
     return () => {
       cancelled = true;
     };
   }, [creatingCustomer, mobile, ignoredMobile]);
+
+  useEffect(() => {
+    if (creatingCustomer) {
+      return;
+    }
+    const digits = normalizeMobile(customerQuery);
+    if (digits.length !== 10 || !/^\d{10}$/.test(digits)) {
+      return;
+    }
+    let cancelled = false;
+    findCustomerByMobile(digits).then((result) => {
+      if (cancelled) {
+        return;
+      }
+      ingestMobileLookup(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [creatingCustomer, customerQuery]);
 
   function pickProduct(searchRowId: string, product: Product) {
     if (!product.available || product.active === false) {
@@ -572,8 +656,8 @@ export function AdminOrderForm({
     if (result.error || !result.id) {
       if (result.error?.toLowerCase().includes('already exists') && accountMobile.length === 10) {
         const match = await findCustomerByMobile(accountMobile);
-        if (match.customer) {
-          setDuplicate(mergeFoundCustomer(match.customer));
+        if (match.customer || match.customers?.length) {
+          ingestMobileLookup(match);
           return { error: '' };
         }
       }
@@ -587,6 +671,7 @@ export function AdminOrderForm({
       source: ADMIN_CUSTOMER_SOURCE,
       orderCount: 0,
       defaultAddress: composeAddressLine(ship.house, ship.area, ship.landmark, ship.city, ship.state) || null,
+      auth_user_id: null,
     };
     setPeople((current) => [created, ...current]);
     if (result.addressId) {
@@ -630,7 +715,7 @@ export function AdminOrderForm({
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    if (submitting || duplicate) {
+    if (submitting || mobileMatches.length > 0) {
       return;
     }
     if (customerMissing || addressMissing || productsMissing) {
@@ -778,7 +863,7 @@ export function AdminOrderForm({
                   onClick={() => {
                     setCreatingCustomer(false);
                     setDraftSaved(false);
-                    setDuplicate(null);
+                    clearMobileMatches();
                     setIgnoredMobile('');
                     setName('');
                     setMobile('');
@@ -872,12 +957,26 @@ export function AdminOrderForm({
                   <button
                     type="button"
                     onClick={() => setDraftSaved(true)}
-                    disabled={!(nameOk && structuredOk) || Boolean(duplicate)}
+                    disabled={!(nameOk && structuredOk) || mobileMatches.length > 0}
                     className="inline-flex min-h-10 items-center rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
                   >
                     Deliver to this address
                   </button>
                 </div>
+                {mobileMatches.length > 0 ? (
+                  <MobileMatchPicker
+                    matches={mobileMatches}
+                    matchCustomerId={matchCustomerId}
+                    matchAddressId={matchAddressId}
+                    onSelectCustomer={setMatchCustomerId}
+                    onSelectAddress={setMatchAddressId}
+                    onUse={() => applyMobileMatch()}
+                    onDismiss={() => {
+                      setIgnoredMobile(normalizeMobile(mobile));
+                      clearMobileMatches();
+                    }}
+                  />
+                ) : null}
               </div>
             ) : showCustomerSearch ? (
               <div>
@@ -901,7 +1000,19 @@ export function AdminOrderForm({
                     className={`${searchClass} pl-9`}
                   />
                 </div>
-                {customerQuery.length > 0 ? (
+                {mobileMatches.length > 0 && /^\d{10}$/.test(normalizeMobile(customerQuery)) ? (
+                  <div className="mt-2">
+                    <MobileMatchPicker
+                      matches={mobileMatches}
+                      matchCustomerId={matchCustomerId}
+                      matchAddressId={matchAddressId}
+                      onSelectCustomer={setMatchCustomerId}
+                      onSelectAddress={setMatchAddressId}
+                      onUse={() => applyMobileMatch()}
+                      onDismiss={() => clearMobileMatches()}
+                    />
+                  </div>
+                ) : customerQuery.length > 0 ? (
                   <ul className="mt-2 max-h-64 overflow-y-auto rounded-lg border border-stone-200 bg-white py-1 shadow-sm">
                     {customerMatches.length === 0 ? (
                       <li className="px-3 py-2.5 text-sm text-stone-500">No match. Use New customer.</li>
@@ -1001,7 +1112,7 @@ export function AdminOrderForm({
                     />
                   ) : null}
 
-                  {book.length > 0 ? (
+                  {book.length > 0 && !googleLinked ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -1021,6 +1132,14 @@ export function AdminOrderForm({
                     >
                       {differentAddress ? 'Use saved address' : 'Change / add address'}
                     </button>
+                  ) : null}
+                  {googleLinked && book.length === 0 ? (
+                    <p className="text-sm text-amber-800">
+                      This Google customer has no saved address yet. Ask them to add one in the app before ordering.
+                    </p>
+                  ) : null}
+                  {googleLinked && book.length > 0 ? (
+                    <p className="text-sm text-stone-500">Using a saved app address (Google customer owns the address book).</p>
                   ) : null}
                 </div>
               </div>
@@ -1351,7 +1470,7 @@ export function AdminOrderForm({
 
               <button
                 type="submit"
-                disabled={submitting || Boolean(duplicate)}
+                disabled={submitting || mobileMatches.length > 0}
                 aria-busy={submitting}
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
               >
@@ -1363,19 +1482,121 @@ export function AdminOrderForm({
           </section>
         </aside>
       </div>
-      {duplicate ? (
-        <DuplicateCustomerDialog
-          name={duplicate.name}
-          mobile={duplicate.mobile}
-          orderCount={duplicate.orderCount}
-          onLoad={() => pickCustomer(duplicate)}
-          onDismiss={() => {
-            setIgnoredMobile('');
-            setMobile('');
-            setDuplicate(null);
-          }}
-        />
-      ) : null}
     </form>
+  );
+}
+
+function MobileMatchPicker({
+  matches,
+  matchCustomerId,
+  matchAddressId,
+  onSelectCustomer,
+  onSelectAddress,
+  onUse,
+  onDismiss,
+}: {
+  matches: ExistingCustomerMatch[];
+  matchCustomerId: string;
+  matchAddressId: string;
+  onSelectCustomer: (id: string) => void;
+  onSelectAddress: (id: string) => void;
+  onUse: () => void;
+  onDismiss: () => void;
+}) {
+  // Flat list so every address shows even when two customers share the same mobile.
+  const addressOptions = matches.flatMap((person) =>
+    person.addresses.map((address) => ({
+      customerId: person.id,
+      customerName: person.name || 'Customer',
+      googleLinked: Boolean(person.auth_user_id),
+      orderCount: person.orderCount,
+      address,
+    })),
+  );
+  const active =
+    addressOptions.find((item) => item.address.id === matchAddressId) ??
+    addressOptions.find((item) => item.customerId === matchCustomerId) ??
+    addressOptions[0] ??
+    null;
+  const activeCustomer = matches.find((item) => item.id === (active?.customerId ?? matchCustomerId)) ?? matches[0];
+  const googleLinked = Boolean(activeCustomer?.auth_user_id);
+  const showCustomerOnly = addressOptions.length === 0;
+
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3">
+      <p className="text-sm font-medium text-amber-950">
+        {matches.length > 1 ? 'Customers found for this mobile' : 'Customer found for this mobile'}
+      </p>
+      <p className="mt-0.5 text-xs text-amber-900/80">
+        {addressOptions.length > 1
+          ? 'Pick the name and delivery address (all matches for this number are listed).'
+          : 'Select the saved address, or continue with a different number.'}
+      </p>
+
+      {addressOptions.length > 0 ? (
+        <label className="mt-3 block">
+          <span className="mb-1 block text-xs font-medium text-stone-600">
+            Name & address ({addressOptions.length})
+          </span>
+          <select
+            value={active?.address.id ?? matchAddressId}
+            onChange={(event) => {
+              const next = addressOptions.find((item) => item.address.id === event.target.value);
+              if (!next) {
+                return;
+              }
+              onSelectCustomer(next.customerId);
+              onSelectAddress(next.address.id);
+            }}
+            className="min-h-10 w-full rounded-md border border-stone-300 bg-white px-3 text-sm"
+          >
+            {addressOptions.map((item) => (
+              <option key={item.address.id} value={item.address.id}>
+                {item.customerName}
+                {item.googleLinked ? ' · Google' : ''}
+                {' — '}
+                {item.address.is_default ? 'Default · ' : ''}
+                {addressLine(item.address)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : showCustomerOnly ? (
+        <div className="mt-3 space-y-2">
+          {matches.map((person) => (
+            <p key={person.id} className="text-sm font-semibold text-stone-900">
+              {person.name || 'Customer'}
+              {person.auth_user_id ? (
+                <span className="ml-2 text-xs font-medium text-sky-800">Google</span>
+              ) : null}
+              <span className="ml-2 text-xs font-normal text-stone-500">{person.orderCount} orders</span>
+            </p>
+          ))}
+          <p className="text-sm text-amber-900">
+            {googleLinked
+              ? 'No saved address yet. Ask the customer to add one in the app before ordering.'
+              : 'No saved address — you can still load this customer and enter an address.'}
+          </p>
+        </div>
+      ) : null}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onUse}
+          disabled={googleLinked && addressOptions.length === 0}
+          className="inline-flex min-h-10 items-center rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
+        >
+          Use this customer
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="inline-flex min-h-10 items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium"
+        >
+          Different number
+        </button>
+      </div>
+    </div>
   );
 }

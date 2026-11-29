@@ -5,6 +5,11 @@ import {
   type ReceiptOrder,
   type ReceiptShop,
 } from '@/lib/order-receipt-html';
+import type { CrossCheckOrder } from '@/lib/orders-cross-check';
+import {
+  buildOrdersCrossCheckHtml,
+  ordersCrossCheckDocumentTitle,
+} from '@/lib/orders-cross-check-html';
 import { thermalWidthLabel, type PrintSettings } from '@/lib/print-settings';
 import type { OrderModificationItemSnapshot } from '@/types/order';
 
@@ -34,20 +39,13 @@ export function printerNotReadyMessage(format: ReceiptFormat, settings?: PrintSe
   return 'Printer is not available. Check that a printer is connected and try again.';
 }
 
-/** Open a hidden iframe, print the receipt HTML, then clean up. */
-export function printOrderReceipt(input: PrintReceiptInput): Promise<void> {
+/** Open a hidden iframe, print HTML, then clean up. */
+export function printHtml(html: string, saveAsName: string, notReadyMessage?: string): Promise<void> {
   if (typeof window === 'undefined') {
     return Promise.reject(new Error('Printing is only available in the browser.'));
   }
 
-  const format = input.format;
-  const saveAsName = receiptDocumentTitle(input.shop, input.order);
-  const html = buildOrderReceiptHtml(input.order, input.shop, {
-    format,
-    placedItems: input.placedItems,
-    logoSrc: input.logoSrc,
-    settings: input.settings,
-  });
+  const failMessage = notReadyMessage ?? 'Printer is not available. Check that a printer is connected and try again.';
 
   return new Promise((resolve, reject) => {
     const iframe = document.createElement('iframe');
@@ -66,7 +64,7 @@ export function printOrderReceipt(input: PrintReceiptInput): Promise<void> {
     const frameDocument = frameWindow?.document;
     if (!frameWindow || !frameDocument) {
       iframe.remove();
-      reject(new Error(printerNotReadyMessage(format, input.settings)));
+      reject(new Error(failMessage));
       return;
     }
 
@@ -98,7 +96,7 @@ export function printOrderReceipt(input: PrintReceiptInput): Promise<void> {
       frameDocument.close();
       frameDocument.title = saveAsName;
     } catch {
-      finish(new Error(printerNotReadyMessage(format, input.settings)));
+      finish(new Error(failMessage));
       return;
     }
 
@@ -116,8 +114,34 @@ export function printOrderReceipt(input: PrintReceiptInput): Promise<void> {
           }
         }, 1500);
       } catch {
-        finish(new Error(printerNotReadyMessage(format, input.settings)));
+        finish(new Error(failMessage));
       }
     }, 250);
   });
+}
+
+/** Open a hidden iframe, print the receipt HTML, then clean up. */
+export function printOrderReceipt(input: PrintReceiptInput): Promise<void> {
+  const format = input.format;
+  const saveAsName = receiptDocumentTitle(input.shop, input.order);
+  const html = buildOrderReceiptHtml(input.order, input.shop, {
+    format,
+    placedItems: input.placedItems,
+    logoSrc: input.logoSrc,
+    settings: input.settings,
+  });
+  return printHtml(html, saveAsName, printerNotReadyMessage(format, input.settings));
+}
+
+export function printOrdersCrossCheck(
+  orders: CrossCheckOrder[],
+  options?: { businessName?: string },
+): Promise<void> {
+  if (!orders.length) {
+    return Promise.reject(new Error('No pending-delivery orders to print.'));
+  }
+  return printHtml(
+    buildOrdersCrossCheckHtml(orders, { businessName: options?.businessName }),
+    ordersCrossCheckDocumentTitle(orders),
+  );
 }

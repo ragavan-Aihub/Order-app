@@ -6,7 +6,7 @@ import { getCustomers } from '@/services/customers';
 export const dynamic = 'force-dynamic';
 
 export default async function CustomersPage() {
-  const customers = await getCustomers();
+  const customers = await getCustomers({ includeInactive: true });
 
   return (
     <div className="space-y-6">

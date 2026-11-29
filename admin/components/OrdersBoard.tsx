@@ -7,6 +7,9 @@ import { PaymentStatusBadge, StatusBadge } from '@/components/OrderBadges';
 import { OrderWorkflow } from '@/components/OrderWorkflow';
 import { PrintReceiptButton } from '@/components/PrintReceiptButton';
 import { TableScroll } from '@/components/TableScroll';
+import { filterCrossCheckOrders } from '@/lib/orders-cross-check';
+import { printOrdersCrossCheck } from '@/lib/print-receipt';
+import { loadOrderItemsByOrderIds } from '@/services/cross-check-actions';
 import { normalizeStatus } from '@/types/order-workflow';
 import { deliveryTypeLabel, type CommunityListItem } from '@/types/community';
 import {
@@ -105,6 +108,8 @@ export function OrdersBoard({
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
+  const [printingList, setPrintingList] = useState(false);
+  const [printListError, setPrintListError] = useState<string | null>(null);
 
   const counts = useMemo(() => {
     const next: Record<OrderStatus, number> = {
@@ -181,6 +186,8 @@ export function OrdersBoard({
     });
   }, [orders, tab, query, paymentFilter, methodFilter, channelFilter, typeFilter, communityFilter, fromDate, toDate, communitiesEnabled]);
 
+  const printableOrders = useMemo(() => filterCrossCheckOrders(filtered), [filtered]);
+
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const paged = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -199,6 +206,34 @@ export function OrdersBoard({
     setTypeFilter('all');
     setFromDate('');
     setToDate('');
+  }
+
+  async function printCrossCheckList() {
+    if (printingList || printableOrders.length === 0) {
+      return;
+    }
+    setPrintingList(true);
+    setPrintListError(null);
+    try {
+      const { error, businessName, itemsByOrderId } = await loadOrderItemsByOrderIds(
+        printableOrders.map((order) => order.id),
+      );
+      if (error) {
+        setPrintListError(error);
+        return;
+      }
+      await printOrdersCrossCheck(
+        printableOrders.map((order) => ({
+          ...order,
+          order_items: itemsByOrderId[order.id] ?? [],
+        })),
+        { businessName },
+      );
+    } catch (err) {
+      setPrintListError(err instanceof Error ? err.message : 'Could not print the list.');
+    } finally {
+      setPrintingList(false);
+    }
   }
 
   function exportCsv() {
@@ -406,7 +441,30 @@ export function OrdersBoard({
         >
           Export
         </button>
+        <button
+          type="button"
+          onClick={() => void printCrossCheckList()}
+          disabled={printingList || printableOrders.length === 0}
+          title={
+            printableOrders.length === 0
+              ? 'No placed, confirmed, packed, or out-for-delivery orders in this filter'
+              : 'Print filtered pending-delivery orders on one A4 sheet for cross-check'
+          }
+          className="min-h-10 rounded-md border border-emerald-700 bg-emerald-700 px-3 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {printingList
+            ? 'Preparing…'
+            : printableOrders.length
+              ? `Print list (${printableOrders.length})`
+              : 'Print list'}
+        </button>
       </div>
+
+      {printListError ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {printListError}
+        </div>
+      ) : null}
 
       {filtered.length === 0 ? (
         <div className="rounded-xl border border-stone-200 bg-white px-5 py-8 text-stone-600">

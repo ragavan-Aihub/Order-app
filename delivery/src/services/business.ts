@@ -1,3 +1,4 @@
+import { normalizePrintSettings, type PrintSettings } from '@/lib/print-settings';
 import { getSupabaseClient } from '@/services/supabase';
 import { withTimeout } from '@/utils/async';
 import { bytesFromBase64, imageMetaFromBytes, readImageBytesFromUri } from '@/utils/image-upload';
@@ -26,12 +27,17 @@ export type BusinessBillHeader = {
   logoUrl: string | null;
 };
 
+/** In-memory cache so WhatsApp share does not re-fetch print settings every time. */
+const printSettingsCache = new Map<string, { settings: PrintSettings; at: number }>();
+const PRINT_SETTINGS_CACHE_MS = 5 * 60_000;
+
 export async function getBusinessBillHeader(businessId: string): Promise<BusinessBillHeader> {
   const supabase = getSupabaseClient();
   if (!supabase) {
     throw new Error('Supabase is not configured.');
   }
 
+  // Keep the critical path lean — no print_settings (avoids extra payload / fallback round-trips).
   const { data, error } = await supabase
     .from('businesses')
     .select('business_name, phone, email, address, gstin, logo_url')
@@ -52,6 +58,40 @@ export async function getBusinessBillHeader(businessId: string): Promise<Busines
     gstin: gstin && gstin.length === 15 ? gstin : null,
     logoUrl: data?.logo_url?.trim() || null,
   };
+}
+
+/**
+ * Optional admin field toggles for delivery A4 bills.
+ * Failures/timeouts must never block WhatsApp share — callers should race with a short budget.
+ */
+export async function getBusinessPrintSettings(businessId: string): Promise<PrintSettings> {
+  const cached = printSettingsCache.get(businessId);
+  if (cached && Date.now() - cached.at < PRINT_SETTINGS_CACHE_MS) {
+    return cached.settings;
+  }
+
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return normalizePrintSettings(null);
+  }
+
+  const { data, error } = await supabase
+    .from('businesses')
+    .select('print_settings')
+    .eq('id', businessId)
+    .maybeSingle();
+
+  if (error) {
+    return normalizePrintSettings(null);
+  }
+
+  const settings = normalizePrintSettings(
+    data && typeof data === 'object' && 'print_settings' in data
+      ? (data as { print_settings?: unknown }).print_settings
+      : null,
+  );
+  printSettingsCache.set(businessId, { settings, at: Date.now() });
+  return settings;
 }
 
 export async function getBusinessUpiQrUrl(businessId: string): Promise<string | null> {

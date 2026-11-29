@@ -8,14 +8,30 @@ import type { CustomerListItem } from '@/services/customers';
 import { customerSourceLabel } from '@/types/customer';
 import { formatDateTime } from '@/utils/format';
 
+type StatusFilter = 'all' | 'active' | 'inactive';
+
+const statusFilters: Array<{ id: StatusFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'active', label: 'Active' },
+  { id: 'inactive', label: 'Inactive' },
+];
+
 export function CustomersBoard({ customers }: { customers: CustomerListItem[] }) {
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
+
   const filtered = useMemo(() => {
+    const byStatus =
+      statusFilter === 'all'
+        ? customers
+        : customers.filter((customer) =>
+            statusFilter === 'active' ? customer.is_active : !customer.is_active,
+          );
     const needle = query.trim().toLowerCase();
     if (!needle) {
-      return customers;
+      return byStatus;
     }
-    return customers.filter((customer) =>
+    return byStatus.filter((customer) =>
       [
         customer.name ?? '',
         customer.mobile ?? '',
@@ -28,7 +44,7 @@ export function CustomersBoard({ customers }: { customers: CustomerListItem[] })
         .toLowerCase()
         .includes(needle),
     );
-  }, [customers, query]);
+  }, [customers, query, statusFilter]);
 
   return (
     <div className="space-y-4">
@@ -38,8 +54,30 @@ export function CustomersBoard({ customers }: { customers: CustomerListItem[] })
         placeholder="Search name, phone, or email"
         className="min-h-11 w-full max-w-md rounded-lg border border-stone-300 bg-white px-3 py-2"
       />
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Customer status">
+        {statusFilters.map((item) => {
+          const selected = statusFilter === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setStatusFilter(item.id)}
+              aria-pressed={selected}
+              className={
+                selected
+                  ? 'min-h-9 rounded-lg bg-stone-900 px-3 text-sm font-medium text-white'
+                  : 'min-h-9 rounded-lg border border-stone-300 bg-white px-3 text-sm font-medium text-stone-700 hover:bg-stone-50'
+              }
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-stone-200 bg-white p-6 text-stone-600">No customers match this search.</div>
+        <div className="rounded-xl border border-stone-200 bg-white p-6 text-stone-600">
+          No customers match this filter.
+        </div>
       ) : (
         <div>
           <div className="space-y-3 md:hidden">
@@ -57,7 +95,11 @@ export function CustomersBoard({ customers }: { customers: CustomerListItem[] })
                   <p className="text-sm font-medium text-emerald-800">View</p>
                 </div>
                 <p className="mt-2 text-sm text-stone-700">Phone: {customer.phone || '—'}</p>
-                <p className="mt-1 text-sm text-emerald-800">{customerSourceLabel(customer.source)}</p>
+                <p className="mt-1 text-sm text-emerald-800">
+                  {customerSourceLabel(customer.source)}
+                  {customer.auth_user_id ? ' · Google' : ''}
+                  {!customer.is_active ? ' · Inactive' : ''}
+                </p>
                 <p className="mt-2 text-sm text-stone-700">
                   {customer.defaultAddress ? (
                     <>
@@ -98,11 +140,23 @@ export function CustomersBoard({ customers }: { customers: CustomerListItem[] })
                   {filtered.map((customer) => (
                     <tr key={customer.id} className="border-t border-stone-200 align-top">
                       <td className="px-4 py-3">
-                        <p className="font-medium">{customer.name || 'No name'}</p>
+                        <p className={`font-medium ${customer.is_active ? '' : 'text-stone-400'}`}>
+                          {customer.name || 'No name'}
+                          {!customer.is_active ? (
+                            <span className="ml-2 text-xs font-medium uppercase tracking-wide text-amber-700">
+                              Inactive
+                            </span>
+                          ) : null}
+                        </p>
                         <p className="text-sm text-stone-500">{customer.email || '—'}</p>
                       </td>
                       <td className="px-4 py-3 text-stone-700">{customer.phone || '—'}</td>
-                      <td className="px-4 py-3 text-stone-700">{customerSourceLabel(customer.source)}</td>
+                      <td className="px-4 py-3 text-stone-700">
+                        {customerSourceLabel(customer.source)}
+                        {customer.auth_user_id ? (
+                          <span className="mt-0.5 block text-xs text-sky-800">Google</span>
+                        ) : null}
+                      </td>
                       <td className="max-w-xs px-4 py-3 text-stone-700">
                         {customer.defaultAddress ? (
                           <>

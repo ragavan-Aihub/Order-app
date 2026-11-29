@@ -33,6 +33,11 @@ type Props = {
   onRefreshOrder?: () => void | Promise<void>;
   /** Order already delivered (e.g. in admin) — only collect payment. */
   paymentOnly?: boolean;
+  /**
+   * Payment already recorded (admin/cash/UPI). Mark delivered without asking for payment,
+   * then offer share bill.
+   */
+  alreadyPaidMethod?: 'cash' | 'upi' | null;
 };
 
 export function DeliverPaymentModal({
@@ -45,6 +50,7 @@ export function DeliverPaymentModal({
   onRefreshOrder,
   onShareBill,
   paymentOnly = false,
+  alreadyPaidMethod = null,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [payChoice, setPayChoice] = useState<PaymentChoice | null>(null);
@@ -58,6 +64,7 @@ export function DeliverPaymentModal({
   const [savedPayment, setSavedPayment] = useState<PaymentMethod>('pending');
   const [sharing, setSharing] = useState(false);
   const [sharePhase, setSharePhase] = useState<'preparing' | 'sheet' | null>(null);
+  const skipPaymentCollect = Boolean(alreadyPaidMethod) && !paymentOnly;
 
   const loadQr = useCallback(async () => {
     setLoadingQr(true);
@@ -79,10 +86,67 @@ export function DeliverPaymentModal({
       setOfferShare(false);
       setSharing(false);
       setSharePhase(null);
+      setSubmitting(false);
       return;
     }
-    void loadQr();
-  }, [visible, loadQr]);
+    if (!skipPaymentCollect) {
+      void loadQr();
+    }
+  }, [visible, loadQr, skipPaymentCollect]);
+
+  useEffect(() => {
+    if (!visible || !skipPaymentCollect || !alreadyPaidMethod) {
+      return;
+    }
+    let cancelled = false;
+    setSubmitting(true);
+    setError(null);
+    setConflict(null);
+    void deliverOrderWithPayment(orderId, businessId, alreadyPaidMethod).then(async (result) => {
+      if (cancelled) {
+        return;
+      }
+      setSubmitting(false);
+      if (result.error) {
+        setError(result.error);
+        await onRefreshOrder?.();
+        return;
+      }
+      if (result.outcome === 'already_applied' || result.outcome === 'updated_elsewhere') {
+        // Already delivered elsewhere with payment — still allow share, or show conflict if not delivered.
+        if (result.currentStatus === 'delivered') {
+          setSavedPayment(alreadyPaidMethod);
+          setOfferShare(true);
+          await onRefreshOrder?.();
+          return;
+        }
+        setConflict(
+          result.userMessage ??
+            'This order was updated elsewhere. Close this screen and check the latest status.',
+        );
+        await onRefreshOrder?.();
+        return;
+      }
+      setSavedPayment(alreadyPaidMethod);
+      if (onShareBill) {
+        setOfferShare(true);
+        return;
+      }
+      onDelivered();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    visible,
+    skipPaymentCollect,
+    alreadyPaidMethod,
+    orderId,
+    businessId,
+    onRefreshOrder,
+    onShareBill,
+    onDelivered,
+  ]);
 
   async function pickAndUpload() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -190,14 +254,22 @@ export function DeliverPaymentModal({
           </Pressable>
           <View style={styles.headerText}>
             <Text style={styles.title}>
-              {offerShare ? 'Order delivered' : paymentOnly ? 'Record payment' : 'Collect payment'}
+              {offerShare
+                ? 'Order delivered'
+                : skipPaymentCollect
+                  ? 'Marking delivered'
+                  : paymentOnly
+                    ? 'Record payment'
+                    : 'Collect payment'}
             </Text>
             <Text style={styles.subtitle}>
               {offerShare
-                ? `Total ${formatPrice(amount)} is saved.`
-                : paymentOnly
-                  ? `Order already delivered · total ${formatPrice(amount)}`
-                  : `Total ${formatPrice(amount)} · payment collected?`}
+                ? `Total ${formatPrice(amount)} · payment already recorded.`
+                : skipPaymentCollect
+                  ? `Payment already collected · total ${formatPrice(amount)}`
+                  : paymentOnly
+                    ? `Order already delivered · total ${formatPrice(amount)}`
+                    : `Total ${formatPrice(amount)} · payment collected?`}
             </Text>
           </View>
         </View>
@@ -222,16 +294,25 @@ export function DeliverPaymentModal({
             </>
           ) : null}
 
-          {offerShare ? null : <PaymentMethodPicker value={payChoice} onChange={setPayChoice} />}
+          {skipPaymentCollect && !offerShare && !conflict && !error ? (
+            <View style={styles.infoCard}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.infoText}>Saving delivered… payment stays as already recorded.</Text>
+            </View>
+          ) : null}
 
-          {!offerShare && payChoice === 'cash' ? (
+          {offerShare || skipPaymentCollect ? null : (
+            <PaymentMethodPicker value={payChoice} onChange={setPayChoice} />
+          )}
+
+          {!offerShare && !skipPaymentCollect && payChoice === 'cash' ? (
             <View style={styles.infoCard}>
               <Ionicons name="cash-outline" size={28} color={colors.primary} />
               <Text style={styles.infoText}>Confirm you collected {formatPrice(amount)} in cash.</Text>
             </View>
           ) : null}
 
-          {!offerShare && payChoice === 'upi' ? (
+          {!offerShare && !skipPaymentCollect && payChoice === 'upi' ? (
             loadingQr ? (
               <ActivityIndicator color={colors.primary} style={styles.loader} />
             ) : (
@@ -245,7 +326,7 @@ export function DeliverPaymentModal({
             )
           ) : null}
 
-          {!offerShare && payChoice === 'later' ? (
+          {!offerShare && !skipPaymentCollect && payChoice === 'later' ? (
             <View style={[styles.infoCard, styles.infoCardLater]}>
               <Ionicons name="hourglass-outline" size={28} color={colors.warning} />
               <Text style={styles.infoText}>
@@ -310,6 +391,15 @@ export function DeliverPaymentModal({
               accessibilityRole="button"
             >
               <Text style={styles.confirmLabel}>Close and review order</Text>
+            </Pressable>
+          ) : skipPaymentCollect ? (
+            <Pressable
+              onPress={onClose}
+              disabled={submitting}
+              style={({ pressed }) => [styles.cancelBtn, pressed && styles.btnPressed]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.cancelLabel}>Cancel</Text>
             </Pressable>
           ) : (
             <>

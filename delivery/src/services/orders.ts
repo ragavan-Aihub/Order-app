@@ -86,7 +86,7 @@ export async function getDeliveryOrder(orderId: string, businessId: string): Pro
     .from('orders')
     .select(
       `
-      id, order_number, business_id, customer_name, mobile, delivery_address, pincode, total_amount, status, payment_method, cancel_reason, invoice_prepared_at, created_at, updated_at,
+      id, order_number, business_id, customer_name, mobile, delivery_address, pincode, total_amount, delivery_charge, delivery_charge_listed, delivery_charge_waived, status, payment_method, cancel_reason, invoice_prepared_at, created_at, updated_at,
       order_items ( id, product_id, product_name, product_price, quantity, subtotal, selling_type, selling_unit, pack_weight_grams, weight_grams, volume_ml )
     `,
     )
@@ -446,7 +446,8 @@ export async function deliverOrderWithPayment(
     reason_text: 'Delivered',
     next_action: 'complete',
   });
-  if (payment === 'pending') {
+  // Payment already recorded in admin (or earlier) — only mark delivered, do not rewrite payment.
+  if (payment === 'pending' || isPaymentCollected(snapshot.payment_method)) {
     return { error: null, outcome: 'ok', currentStatus: 'delivered' };
   }
   return updateDeliveryOrderPayment(orderId, businessId, payment);

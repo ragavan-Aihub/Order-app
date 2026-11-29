@@ -102,22 +102,27 @@ export default function OrderStatusScreen() {
   );
 
   const load = useCallback(
-    async (isRefresh = false) => {
+    async (isRefresh = false, alive?: () => boolean) => {
+      const isAlive = alive ?? (() => true);
       if (!id) {
-        setLoading(false);
+        if (isAlive()) {
+          setLoading(false);
+        }
         return;
       }
-      if (isRefresh) {
+      if (isRefresh && isAlive()) {
         setRefreshing(true);
       }
       try {
         const row = await getMyOrderById(id);
-        if (row) {
+        if (row && isAlive()) {
           setOrder(row);
         }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (isAlive()) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [id],
@@ -125,7 +130,11 @@ export default function OrderStatusScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      load(false).catch(() => undefined);
+      let active = true;
+      void load(false, () => active).catch(() => undefined);
+      return () => {
+        active = false;
+      };
     }, [load]),
   );
 
@@ -205,7 +214,14 @@ export default function OrderStatusScreen() {
       title: `Order #${formatOrderNumber(order.order_number)}`,
       icon: 'receipt',
       actions: [
-        { label: 'Modify order', onPress: () => goModifyOrder(order, beginEditOrder) },
+        {
+          label: 'Modify order',
+          onPress: () =>
+            goModifyOrder(order, beginEditOrder, {
+              skipConfirm: true,
+              onClosed: forgetOpenOrder,
+            }),
+        },
         ...(canCancelOrder(order.status)
           ? [
               {

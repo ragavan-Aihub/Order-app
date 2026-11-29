@@ -11,6 +11,7 @@ import { CartProvider } from '@/cart/CartContext';
 import { ProductFavoritesProvider } from '@/favorites/ProductFavoritesContext';
 import { AppDialogHost } from '@/components/AppDialogHost';
 import { AppUpdatePrompt } from '@/components/AppUpdatePrompt';
+import { ModifyOpeningOverlay } from '@/components/ModifyOpeningOverlay';
 import { loadAddressBook } from '@/cart/address-book';
 import { loadCart } from '@/cart/cart-storage';
 import { OfflineScreen } from '@/components/OfflineScreen';
@@ -173,6 +174,7 @@ export default function RootLayout() {
             }}
           />
         </Stack>
+          <ModifyOpeningOverlay />
           <AppDialogHost />
           </NotificationPermissionProvider>
           </ProductFavoritesProvider>

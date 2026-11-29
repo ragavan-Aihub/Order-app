@@ -59,10 +59,13 @@ export function AppDialogHost() {
   const actions = (current.actions?.length ? current.actions : [{ label: 'OK' }]).map((action) => ({
     ...action,
     onPress: () => {
-      const dismissed = queue.shift();
+      queue.shift();
       flush();
-      action.onPress?.();
-      void dismissed;
+      // Defer so action handlers do not setState during this host's update/unmount cycle.
+      const run = action.onPress;
+      if (run) {
+        setTimeout(run, 0);
+      }
     },
   }));
 

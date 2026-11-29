@@ -1,8 +1,9 @@
 import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 
-import { buildReceiptLines, type ReceiptLineSnapshot } from '@/lib/receipt-lines';
-import { getBusinessBillHeader } from '@/services/business';
+import { DEFAULT_PRINT_SETTINGS, type PrintSettings } from '@/lib/print-settings';
+import { buildReceiptLines, type ReceiptLine, type ReceiptLineSnapshot } from '@/lib/receipt-lines';
+import { getBusinessBillHeader, getBusinessPrintSettings } from '@/services/business';
 import { getSupabaseClient } from '@/services/supabase';
 import type { OrderWithItems, PaymentMethod } from '@/types/order';
 import { withTimeout } from '@/utils/async';
@@ -11,6 +12,8 @@ import { sharePdfFile } from '@/utils/share-pdf';
 
 const PRINT_PDF_MS = 45_000;
 const SHOP_LOOKUP_MS = 12_000;
+/** Print settings must not delay WhatsApp share — use defaults if slower than this. */
+const PRINT_SETTINGS_BUDGET_MS = 1_200;
 
 function escapeHtml(value: string): string {
   return value
@@ -139,6 +142,77 @@ async function loadPlacedItems(orderId: string, businessId: string): Promise<Rec
   );
 }
 
+function itemHeaderCells(settings: PrintSettings): string {
+  const cells: string[] = [];
+  if (settings.items.itemName) {
+    cells.push('<th>Item</th>');
+  }
+  if (settings.items.orderQty) {
+    cells.push('<th class="num">Order qty</th>');
+  }
+  if (settings.items.recdQty) {
+    cells.push('<th class="num">Recd qty</th>');
+  }
+  if (settings.items.rate) {
+    cells.push('<th class="num">Rate</th>');
+  }
+  if (settings.items.amount) {
+    cells.push('<th class="num">Amount</th>');
+  }
+  return cells.join('');
+}
+
+function itemRows(lines: ReceiptLine[], settings: PrintSettings): string {
+  return lines
+    .map((line) => {
+      const cells: string[] = [];
+      if (settings.items.itemName) {
+        cells.push(`<td>${escapeHtml(line.productName)}</td>`);
+      }
+      if (settings.items.orderQty) {
+        cells.push(`<td class="num">${escapeHtml(line.orderQtyLabel)}</td>`);
+      }
+      if (settings.items.recdQty) {
+        cells.push(`<td class="num">${escapeHtml(line.recdQtyLabel)}</td>`);
+      }
+      if (settings.items.rate) {
+        cells.push(`<td class="num">${escapeHtml(formatInr(line.rate))}</td>`);
+      }
+      if (settings.items.amount) {
+        cells.push(`<td class="num">${escapeHtml(formatInr(line.amount))}</td>`);
+      }
+      return `<tr>${cells.join('')}</tr>`;
+    })
+    .join('');
+}
+
+function billTotalsHtml(order: OrderWithItems, lines: ReceiptLine[], settings: PrintSettings): string {
+  if (!settings.payment.total) {
+    return '';
+  }
+  const itemsSubtotal = lines.reduce((sum, line) => sum + Number(line.amount || 0), 0);
+  const listed = Number(order.delivery_charge_listed ?? order.delivery_charge ?? 0);
+  const charged = Number(order.delivery_charge ?? 0);
+  const showDelivery = listed > 0 || charged > 0 || Boolean(order.delivery_charge_waived);
+  const freeDelivery = showDelivery && charged <= 0;
+  const deliveryCell = freeDelivery
+    ? `<span class="delivery-free">${
+        listed > 0 ? `<span class="struck">${escapeHtml(formatInr(listed))}</span>` : ''
+      }<span class="free-label">Free</span></span>`
+    : escapeHtml(formatInr(charged));
+
+  return `<div class="bill-totals">
+    <div class="bill-row"><span>Item total</span><span>${escapeHtml(formatInr(itemsSubtotal))}</span></div>
+    ${
+      showDelivery
+        ? `<div class="bill-row"><span>Delivery charges</span><span>${deliveryCell}</span></div>`
+        : ''
+    }
+    <div class="paybar"><span>To Pay</span><strong>${escapeHtml(formatInr(order.total_amount))}</strong></div>
+  </div>`;
+}
+
+/** Delivery always prints A4; only admin field toggles / additions apply. */
 function billHtml(
   order: OrderWithItems,
   shop: {
@@ -151,39 +225,51 @@ function billHtml(
   paymentMethod: PaymentMethod,
   logoSrc: string | null,
   placedItems: ReceiptLineSnapshot[],
+  settings: PrintSettings,
 ): string {
   const lines = buildReceiptLines(order.order_items, placedItems);
-  const rows = lines
-    .map(
-      (line) => `<tr>
-        <td>${escapeHtml(line.productName)}</td>
-        <td class="num">${escapeHtml(line.orderQtyLabel)}</td>
-        <td class="num">${escapeHtml(line.recdQtyLabel)}</td>
-        <td class="num">${escapeHtml(formatInr(line.rate))}</td>
-        <td class="num">${escapeHtml(formatInr(line.amount))}</td>
-      </tr>`,
-    )
-    .join('');
 
   const shopLines = [
-    shop.phone ? `<div class="shop-line">${ICON_PHONE}<span>${escapeHtml(shop.phone)}</span></div>` : '',
-    shop.email ? `<div class="shop-line">${ICON_MAIL}<span>${escapeHtml(shop.email)}</span></div>` : '',
-    shop.address ? `<div class="shop-line">${ICON_PIN}<span>${escapeHtml(shop.address)}</span></div>` : '',
-    shop.gstin
+    settings.shop.phone && shop.phone
+      ? `<div class="shop-line">${ICON_PHONE}<span>${escapeHtml(shop.phone)}</span></div>`
+      : '',
+    settings.shop.email && shop.email
+      ? `<div class="shop-line">${ICON_MAIL}<span>${escapeHtml(shop.email)}</span></div>`
+      : '',
+    settings.shop.address && shop.address
+      ? `<div class="shop-line">${ICON_PIN}<span>${escapeHtml(shop.address)}</span></div>`
+      : '',
+    settings.shop.gstin && shop.gstin
       ? `<div class="shop-line">${ICON_GSTIN}<span>GSTIN: ${escapeHtml(shop.gstin)}</span></div>`
       : '',
   ].join('');
 
   const customerAddress = `${order.delivery_address}${order.pincode ? `, ${order.pincode}` : ''}`;
-  const logo = logoSrc
-    ? `<img class="logo" src="${logoSrc}" alt="" />`
-    : `<div class="logo logo-fallback">${escapeHtml(shop.name.slice(0, 1))}</div>`;
+  const showLogo = settings.shop.logo;
+  const logo = showLogo
+    ? logoSrc
+      ? `<img class="logo" src="${logoSrc}" alt="" />`
+      : `<div class="logo logo-fallback">${escapeHtml(shop.name.slice(0, 1))}</div>`
+    : '';
+
+  const customerLines = [
+    settings.customer.name
+      ? `<div class="customer-line">${ICON_USER}<strong>${escapeHtml(order.customer_name)}</strong></div>`
+      : '',
+    settings.customer.phone
+      ? `<div class="customer-line">${ICON_PHONE}<span>${escapeHtml(order.mobile)}</span></div>`
+      : '',
+    settings.customer.address
+      ? `<div class="customer-line">${ICON_PIN}<span>${escapeHtml(customerAddress)}</span></div>`
+      : '',
+  ].join('');
 
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=595, initial-scale=1" />
+  <title>${escapeHtml(`${shop.name} - ${formatOrderNumber(order.order_number)}`)}</title>
   <style>
     @page { margin: 0; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -217,7 +303,13 @@ function billHtml(
     th { background: #e8f8e4; color: #166534; font-size: 12px; text-align: left; padding: 8px 8px; }
     th.num, td.num { text-align: right; white-space: nowrap; }
     td { padding: 9px 8px; border-bottom: 1px solid #e5e7eb; font-size: 13px; }
-    .paybar { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; background: #eef9ea; border-radius: 10px; padding: 12px 14px; color: #166534; font-weight: 800; font-size: 18px; }
+    .bill-totals { margin-top: 14px; }
+    .bill-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 4px; font-size: 14px; color: #3f3f46; font-weight: 600; }
+    .bill-row span:last-child { color: #18181b; font-weight: 700; }
+    .delivery-free { display: inline-flex; align-items: center; gap: 8px; }
+    .struck { color: #a1a1aa; text-decoration: line-through; font-weight: 600; }
+    .free-label { color: #15803d; font-weight: 800; }
+    .paybar { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; background: #eef9ea; border-radius: 10px; padding: 12px 14px; color: #166534; font-weight: 800; font-size: 18px; }
     .paybar strong { font-size: 22px; }
     .method { display: flex; align-items: center; gap: 8px; margin-top: 10px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
     .thanks { text-align: center; color: #3d9a45; font-weight: 800; font-size: 16px; margin: 16px 0 4px; }
@@ -231,7 +323,7 @@ function billHtml(
         <div class="brand">
           ${logo}
           <div>
-            <div class="shop-name">${escapeHtml(shop.name)}</div>
+            ${settings.shop.name ? `<div class="shop-name">${escapeHtml(shop.name)}</div>` : ''}
             ${shopLines}
           </div>
         </div>
@@ -248,31 +340,33 @@ function billHtml(
     <div class="body">
       <div class="title-row">
         <div>
-          <h1>Invoice</h1>
-          <div class="date">${ICON_CAL}<span>${escapeHtml(formatBillDate(order.created_at))}</span></div>
+          <h1>Bill</h1>
+          ${
+            settings.customer.date
+              ? `<div class="date">${ICON_CAL}<span>${escapeHtml(formatBillDate(order.created_at))}</span></div>`
+              : ''
+          }
         </div>
-        <div class="pill">#${escapeHtml(formatOrderNumber(order.order_number))}</div>
+        ${
+          settings.customer.orderNumber
+            ? `<div class="pill">#${escapeHtml(formatOrderNumber(order.order_number))}</div>`
+            : ''
+        }
       </div>
-      <div class="customer">
-        <div class="customer-line">${ICON_USER}<strong>${escapeHtml(order.customer_name)}</strong></div>
-        <div class="customer-line">${ICON_PHONE}<span>${escapeHtml(order.mobile)}</span></div>
-        <div class="customer-line">${ICON_PIN}<span>${escapeHtml(customerAddress)}</span></div>
-      </div>
+      ${customerLines ? `<div class="customer">${customerLines}</div>` : ''}
       <table>
         <thead>
-          <tr>
-            <th>Item</th>
-            <th class="num">Order qty</th>
-            <th class="num">Recd qty</th>
-            <th class="num">Rate</th>
-            <th class="num">Amount</th>
-          </tr>
+          <tr>${itemHeaderCells(settings)}</tr>
         </thead>
-        <tbody>${rows}</tbody>
+        <tbody>${itemRows(lines, settings)}</tbody>
       </table>
-      <div class="paybar"><span>To Pay</span><strong>${escapeHtml(formatInr(order.total_amount))}</strong></div>
-      <div class="method">${ICON_CAL}<span>Payment Method: ${escapeHtml(paymentLabel(paymentMethod))}</span></div>
-      <div class="thanks">Thank you for your order!</div>
+      ${billTotalsHtml(order, lines, settings)}
+      ${
+        settings.payment.method
+          ? `<div class="method">${ICON_CAL}<span>Payment Method: ${escapeHtml(paymentLabel(paymentMethod))}</span></div>`
+          : ''
+      }
+      ${settings.payment.thanks ? `<div class="thanks">Thank you for your order!</div>` : ''}
       <svg class="scene" viewBox="0 0 600 90" aria-hidden="true">
         <path fill="#dff6d8" d="M0 50c40-20 80-8 120-18s80-6 120 8 90 10 140-8 90-4 140 10 60 8 80 6v42H0z"/>
         <path fill="#c8ebc0" d="M0 64c50-12 90 4 140-6s100 2 150-10 110 6 160-4 90 8 150 2v44H0z"/>
@@ -327,16 +421,33 @@ export async function shareDeliveryBill(
     }
     // Offline shop row: fall back to default header.
   }
-  // Skip oversized / slow logos so PDF generation cannot hang the share sheet.
-  const logoSrc = await logoDataUri(shop.logoUrl);
-  const placedItems = await loadPlacedItems(order.id, businessId);
+
+  // Print settings, logo, and placed items run in parallel. Settings are budgeted so a
+  // slow/admin settings fetch never adds wait time to WhatsApp share.
+  const printSettingsPromise = getBusinessPrintSettings(businessId)
+    .then((settings) => settings)
+    .catch(() => DEFAULT_PRINT_SETTINGS);
+
+  const [printSettings, placedItems, logoCandidate] = await Promise.all([
+    Promise.race([
+      printSettingsPromise,
+      new Promise<PrintSettings>((resolve) => {
+        setTimeout(() => resolve(DEFAULT_PRINT_SETTINGS), PRINT_SETTINGS_BUDGET_MS);
+      }),
+    ]),
+    loadPlacedItems(order.id, businessId),
+    // Prefetch logo while settings resolve; drop it if logo toggle is off.
+    logoDataUri(shop.logoUrl),
+  ]);
+
+  const logoSrc = printSettings.shop.logo ? logoCandidate : null;
 
   const pageHeight = 760 + Math.max(order.order_items.length, placedItems.length, 1) * 40;
   let uri: string | undefined;
   try {
     ({ uri } = await withTimeout(
       Print.printToFileAsync({
-        html: billHtml(order, shop, paymentMethod, logoSrc, placedItems),
+        html: billHtml(order, shop, paymentMethod, logoSrc, placedItems, printSettings),
         width: 595,
         height: pageHeight,
         textZoom: 100,

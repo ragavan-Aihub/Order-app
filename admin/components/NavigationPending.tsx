@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -37,9 +38,19 @@ function currentSearch() {
   return window.location.search.replace(/^\?/, '');
 }
 
+const PENDING_TIMEOUT_MS = 8000;
+
 export function NavigationPendingProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [target, setTarget] = useState<{ path: string; search: string } | null>(null);
+  const pathWhenStarted = useRef<string | null>(null);
+  const searchWhenStarted = useRef<string | null>(null);
+
+  const clear = useCallback(() => {
+    pathWhenStarted.current = null;
+    searchWhenStarted.current = null;
+    setTarget(null);
+  }, []);
 
   const start = useCallback(
     (href: string) => {
@@ -47,27 +58,55 @@ export function NavigationPendingProvider({ children }: { children: ReactNode })
       if (next.path === pathname && next.search === currentSearch()) {
         return;
       }
+      pathWhenStarted.current = pathname;
+      searchWhenStarted.current = currentSearch();
       setTarget(next);
     },
     [pathname],
   );
 
+  // Clear when Next updates the path…
   useEffect(() => {
-    if (!target) {
+    if (!target || pathWhenStarted.current === null) {
       return;
     }
-    if (pathname === target.path && currentSearch() === target.search) {
-      setTarget(null);
+    if (pathname !== pathWhenStarted.current) {
+      clear();
     }
-  }, [pathname, target]);
+  }, [pathname, target, clear]);
 
+  // …or when only the query string changes (path stays the same).
   useEffect(() => {
     if (!target) {
       return;
     }
-    const timeout = window.setTimeout(() => setTarget(null), 25000);
+    function check() {
+      if (pathWhenStarted.current === null) {
+        return;
+      }
+      if (
+        window.location.pathname !== pathWhenStarted.current ||
+        currentSearch() !== (searchWhenStarted.current ?? '')
+      ) {
+        clear();
+      }
+    }
+    const id = window.setInterval(check, 120);
+    window.addEventListener('popstate', check);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('popstate', check);
+    };
+  }, [target, clear]);
+
+  // Safety: never leave the bar spinning if the route never changes.
+  useEffect(() => {
+    if (!target) {
+      return;
+    }
+    const timeout = window.setTimeout(clear, PENDING_TIMEOUT_MS);
     return () => window.clearTimeout(timeout);
-  }, [target]);
+  }, [target, clear]);
 
   useEffect(() => {
     function onClick(event: MouseEvent) {

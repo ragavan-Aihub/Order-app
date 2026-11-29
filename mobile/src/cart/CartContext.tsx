@@ -99,17 +99,20 @@ function mergeCartLine(items: CartItem[], incoming: CartItem, reservedUnits: num
   );
 }
 
-function clampCart(items: CartItem[]) {
+function clampCart(items: CartItem[], opts?: { allowMissingUnitSize?: boolean }) {
   return items
     .filter((item) => {
       if (item.product.available === false) {
         return false;
       }
-      if (sellingTypeOf(item.product) === 'kg' && (item.weightGrams ?? 0) <= 0) {
-        return false;
-      }
-      if (sellingTypeOf(item.product) === 'liter' && (item.volumeMl ?? 0) <= 0) {
-        return false;
+      // Order restore may lack weight/volume until catalog enrich — keep the line.
+      if (!opts?.allowMissingUnitSize) {
+        if (sellingTypeOf(item.product) === 'kg' && (item.weightGrams ?? 0) <= 0) {
+          return false;
+        }
+        if (sellingTypeOf(item.product) === 'liter' && (item.volumeMl ?? 0) <= 0) {
+          return false;
+        }
       }
       return item.quantity > 0;
     })
@@ -121,7 +124,7 @@ function clampCart(items: CartItem[]) {
 }
 
 function cartFingerprint(items: CartItem[]) {
-  return clampCart(items)
+  return clampCart(items, { allowMissingUnitSize: true })
     .map((item) => `${cartLineKey(item)}:${item.quantity}:${item.weightGrams ?? 0}:${item.volumeMl ?? 0}`)
     .sort()
     .join('|');
@@ -169,16 +172,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const beginEditOrder = useCallback((orderId: string, next: CartItem[], order?: Order, additions?: CartItem[]) => {
-    const original = clampCart(next);
+    // Soft clamp: never drop existing order lines for missing kg/liter size on restore.
+    const original = clampCart(next, { allowMissingUnitSize: true });
     const merged = clampCart(
       (additions ?? []).reduce(
         (rows, line) => mergeCartLine(rows, line, reservedUnitsOf(original, line.product.id)),
         original,
       ),
+      { allowMissingUnitSize: true },
     );
-    setOpenOrderReady(false);
+    // Keep the session ready immediately — do not flip openOrderReady false (that
+    // races with findOpenOrder and can wipe the cart for several seconds).
     if (order?.id === orderId) {
       setOpenOrder(order);
+      setOpenOrderReady(true);
     }
     setEditingOrderId(orderId);
     setEditingItemsRevision(order?.items_revision ?? 0);
@@ -279,10 +286,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    setOpenOrderReady(false);
     const refresh = async (reload: boolean) => {
       try {
         if (editingOrderId) {
+          // Edit mode: stay ready and keep items. Verify closed status in the
+          // background — do not block or clear on a slow/missed address lookup.
+          setOpenOrderReady(true);
           const check = await checkOrderEditable(editingOrderId);
           if (cancelled) {
             return;
@@ -294,8 +303,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
             void saveEditingOrderId(null);
             return;
           }
+          const open = await findOpenOrderForSelectedAddress(reload).catch(() => null);
+          if (cancelled) {
+            return;
+          }
+          if (open?.id === editingOrderId) {
+            setOpenOrder((current) => {
+              if (
+                current &&
+                current.id === open.id &&
+                current.status === open.status &&
+                current.total_amount === open.total_amount &&
+                current.customer_address_id === open.customer_address_id &&
+                current.update_count === open.update_count &&
+                (current.items_revision ?? 0) === (open.items_revision ?? 0)
+              ) {
+                return current;
+              }
+              return open;
+            });
+          }
+          return;
         }
 
+        setOpenOrderReady(false);
         const open = await findOpenOrderForSelectedAddress(reload);
         if (cancelled) {
           return;
@@ -319,14 +350,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setOpenOrderReady(true);
       } catch {
         if (!cancelled) {
-          setOpenOrder(null);
+          if (!editingOrderId) {
+            setOpenOrder(null);
+          }
           setOpenOrderReady(true);
         }
       }
     };
     void refresh(openOrderCheck === 0 || !getSelectedAddress());
     const unsubscribe = subscribeAddressBook(() => {
-      setOpenOrderReady(false);
+      if (!editingOrderId) {
+        setOpenOrderReady(false);
+      }
       void refresh(false);
     });
     return () => {
@@ -345,11 +380,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (!openOrderReady || !editingOrderId) {
       return;
     }
-    if (openOrder && editingOrderId === openOrder.id && isOpenOrderStatus(openOrder.status)) {
+    // Keep editing while address/open-order lookup is still catching up (openOrder null).
+    if (!openOrder) {
       return;
     }
-    clearEditSession();
-    void saveEditingOrderId(null);
+    if (editingOrderId === openOrder.id) {
+      // Only drop the session when this same order is no longer open.
+      if (!isOpenOrderStatus(openOrder.status)) {
+        clearEditSession();
+        void saveEditingOrderId(null);
+      }
+      return;
+    }
+    // A different open order at the selected address must not wipe an active edit.
   }, [clearEditSession, editingOrderId, openOrder, openOrderReady]);
 
   useEffect(() => {

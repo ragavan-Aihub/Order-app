@@ -85,6 +85,7 @@ export default function DeliveryOrderScreen() {
   const [deliverModalOpen, setDeliverModalOpen] = useState(false);
   const [outcomeModalOpen, setOutcomeModalOpen] = useState(false);
   const [paymentOnlyModal, setPaymentOnlyModal] = useState(false);
+  const [alreadyPaidMethod, setAlreadyPaidMethod] = useState<'cash' | 'upi' | null>(null);
   const [sharingBill, setSharingBill] = useState(false);
   const [notice, setNotice] = useState<{
     variant: 'info' | 'error';
@@ -189,7 +190,7 @@ export default function DeliveryOrderScreen() {
             variant: 'info',
             title: 'Already delivered',
             message:
-              'This order was marked delivered in admin and payment is already recorded. No further updates here.',
+              'This order was marked delivered in admin and payment is already recorded. You can still use Share bill under Customer.',
           });
           return;
         }
@@ -224,6 +225,7 @@ export default function DeliveryOrderScreen() {
   }
 
   function openPaymentModal() {
+    setAlreadyPaidMethod(null);
     setPaymentOnlyModal(true);
     setDeliverModalOpen(true);
   }
@@ -483,6 +485,12 @@ export default function DeliveryOrderScreen() {
           onDeliveredChosen={() => {
             setOutcomeModalOpen(false);
             setPaymentOnlyModal(false);
+            const paid =
+              order.payment_method === 'cash' || order.payment_method === 'upi'
+                ? order.payment_method
+                : null;
+            // Admin already collected payment — mark delivered only, then offer share bill.
+            setAlreadyPaidMethod(paid);
             setDeliverModalOpen(true);
           }}
           onFinished={({ cancelled, message }) => {
@@ -508,9 +516,11 @@ export default function DeliveryOrderScreen() {
           orderId={order.id}
           amount={order.total_amount}
           paymentOnly={paymentOnlyModal}
+          alreadyPaidMethod={alreadyPaidMethod}
           onClose={() => {
             setDeliverModalOpen(false);
             setPaymentOnlyModal(false);
+            setAlreadyPaidMethod(null);
           }}
           onRefreshOrder={() => load()}
           onShareBill={async (payment) => {
@@ -522,6 +532,7 @@ export default function DeliveryOrderScreen() {
           onDelivered={() => {
             setDeliverModalOpen(false);
             setPaymentOnlyModal(false);
+            setAlreadyPaidMethod(null);
             router.back();
           }}
         />

@@ -170,11 +170,14 @@ export function CustomerAddressBook({
   addresses,
   receiverName,
   receiverPhone,
+  readOnly = false,
 }: {
   customerId: string;
   addresses: CustomerAddress[];
   receiverName: string;
   receiverPhone: string;
+  /** Google-linked customers own their address book in the app. */
+  readOnly?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const [items, setItems] = useState(addresses);
@@ -198,25 +201,35 @@ export function CustomerAddressBook({
 
   return (
     <section className="max-w-xl space-y-3">
+      <h2 className="text-base font-semibold">Addresses</h2>
+      {readOnly ? (
+        <p className="text-sm text-stone-500">View only — managed by the customer in the app.</p>
+      ) : null}
       {items.length === 0 && !adding ? (
-        <p className="text-stone-600">No saved address yet.</p>
+        <p className="text-stone-600">
+          {readOnly ? 'No saved address yet. Ask the customer to add one in the app.' : 'No saved address yet.'}
+        </p>
       ) : (
-        items.map((address) => (
-          <AddressCard
-            key={address.id}
-            customerId={customerId}
-            address={address}
-            receiverName={receiverName}
-            receiverPhone={receiverPhone}
-            onChanged={applySaved}
-            onRemoved={(addressId, message) => {
-              setItems((current) => current.filter((item) => item.id !== addressId));
-              notice.show(message);
-            }}
-          />
-        ))
+        items.map((address) =>
+          readOnly ? (
+            <ReadOnlyAddressCard key={address.id} address={address} receiverPhone={receiverPhone} />
+          ) : (
+            <AddressCard
+              key={address.id}
+              customerId={customerId}
+              address={address}
+              receiverName={receiverName}
+              receiverPhone={receiverPhone}
+              onChanged={applySaved}
+              onRemoved={(addressId, message) => {
+                setItems((current) => current.filter((item) => item.id !== addressId));
+                notice.show(message);
+              }}
+            />
+          ),
+        )
       )}
-      {adding ? (
+      {!readOnly && adding ? (
         <div className="rounded-xl border border-stone-200 bg-white p-4">
           <CustomerAddressForm
             customerId={customerId}
@@ -234,11 +247,41 @@ export function CustomerAddressBook({
             Cancel
           </button>
         </div>
-      ) : items.length < 3 ? (
+      ) : null}
+      {!readOnly && !adding && items.length < 3 ? (
         <button type="button" onClick={() => setAdding(true)} className="text-sm font-semibold text-emerald-800">
           + Add address
         </button>
       ) : null}
     </section>
+  );
+}
+
+function ReadOnlyAddressCard({
+  address,
+  receiverPhone,
+}: {
+  address: CustomerAddress;
+  receiverPhone: string;
+}) {
+  const state = stateFromPincode(address.pincode);
+  const phone = address.mobile || receiverPhone;
+  const line = [address.house, address.locality, address.address, address.city, address.pincode, state]
+    .filter(Boolean)
+    .join(', ');
+
+  return (
+    <div className="rounded-xl border border-stone-200 bg-white p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-medium capitalize">{address.label || 'Address'}</p>
+        {address.is_default ? (
+          <span className="text-xs font-medium uppercase tracking-wide text-emerald-800">Default</span>
+        ) : null}
+      </div>
+      <p className="mt-1 text-sm text-stone-700">{address.name || '—'}</p>
+      <p className="text-sm text-stone-700">{phone || '—'}</p>
+      <p className="mt-2 text-sm text-stone-700">{line || '—'}</p>
+      {address.instructions ? <p className="mt-2 text-sm text-stone-500">{address.instructions}</p> : null}
+    </div>
   );
 }

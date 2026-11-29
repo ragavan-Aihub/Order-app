@@ -8,6 +8,8 @@ import {
   loadOrderItemsForEdit,
 } from '@/cart/modify-order';
 import { openOrderCartMessage, selectAddressForOrder } from '@/cart/open-cart-guard';
+import { setModifyOpening } from '@/cart/modify-opening';
+import { markExpectingCartItems } from '@/notifications/available-product-order';
 import { isOrderShopModified } from '@/order-modifications/shop-modified';
 import { checkOrderEditable, getMyOrderById, getOrderModifications } from '@/services/orders';
 import {
@@ -120,8 +122,35 @@ function openCartForEdit(
   beginEditOrder: BeginEditOrder,
   additions?: CartItem[],
 ) {
+  setModifyOpening(true, 'Loading your order…');
+  // Hold the empty-cart redirect until React commits beginEditOrder items.
+  markExpectingCartItems();
   beginEditOrder(order.id, items, order, additions);
+  // Items are already in cart context — dismiss progress as soon as we navigate.
+  if (items.length > 0) {
+    setModifyOpening(false);
+  }
   router.navigate('/cart');
+  void selectAddressForOrder(order).catch(() => undefined);
+  // Safety: cart also clears when items render; keep a backstop for empty restores.
+  if (!items.length) {
+    setTimeout(() => setModifyOpening(false), 12000);
+  }
+}
+
+/** Leave cart after an optimistic open failed server checks. */
+function leaveFailedEdit(orderId: string, onClosed?: (orderId: string) => void) {
+  setModifyOpening(false);
+  onClosed?.(orderId);
+  try {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/orders');
+    }
+  } catch {
+    router.replace('/orders');
+  }
 }
 
 function backgroundEnrichEdit(
@@ -129,10 +158,11 @@ function backgroundEnrichEdit(
   beginEditOrder: BeginEditOrder,
   additions?: CartItem[],
 ) {
+  // Prefer cache first so enrich does not wait on a full catalog fetch.
   void Promise.all([
     selectAddressForOrder(order).catch(() => undefined),
     enrichCartItemsForEdit(order),
-    getMyOrderById(order.id),
+    getMyOrderById(order.id).catch(() => null),
   ])
     .then(([, enriched, fresh]) => {
       if (enriched.length) {
@@ -142,82 +172,24 @@ function backgroundEnrichEdit(
     .catch(() => undefined);
 }
 
-function enterModifyOrder(
-  order: Order | OrderWithItems,
-  beginEditOrder: BeginEditOrder,
-  additions?: CartItem[],
-  onClosed?: (orderId: string) => void,
-) {
-  if (!tryLockModify() && !additions?.length) {
-    return;
-  }
-
-  const rejectIfClosed = (fresh: Order | OrderWithItems | null | undefined) => {
-    const current = fresh ?? order;
-    if (canModifyOrder(current) && isOpenOrderStatus(current.status)) {
-      return false;
-    }
-    onClosed?.(order.id);
-    alertModifyDiscarded(
-      (current.status as OrderStatus) ?? null,
-      current.order_number ?? null,
-    );
-    return true;
-  };
-
-  const snapshot = orderWithItems(order);
-  if (snapshot) {
-    const instant = instantCartItemsForEdit(snapshot);
-    if (instant.length) {
-      void getMyOrderById(order.id)
-        .then((fresh) => {
-          if (rejectIfClosed(fresh)) {
-            return;
-          }
-          openCartForEdit(fresh ?? order, instant, beginEditOrder, additions);
-          backgroundEnrichEdit(snapshot, beginEditOrder, additions);
-        })
-        .catch(() => {
-          openCartForEdit(order, instant, beginEditOrder, additions);
-          backgroundEnrichEdit(snapshot, beginEditOrder, additions);
-        })
-        .finally(unlockModify);
-      return;
-    }
-  }
-
-  void loadOrderItemsForEdit(order.id, undefined)
-    .then(async (next) => {
-      if (next === null) {
-        throw new Error('Could not load that order.');
-      }
-      await selectAddressForOrder(order).catch(() => undefined);
-      const fresh = (await getMyOrderById(order.id)) ?? order;
-      if (rejectIfClosed(fresh)) {
-        return;
-      }
-      openCartForEdit(fresh, next, beginEditOrder, additions);
-    })
-    .catch((error) => {
-      showAppDialog({
-        title: 'Could not load',
-        message: error instanceof Error ? error.message : 'Could not load that order.',
-        icon: 'cloud-offline',
-        tone: 'warning',
-      });
-    })
-    .finally(unlockModify);
-}
+type ModifyGate = 'ok' | 'closed' | 'blocked' | 'verify_failed';
 
 async function canEnterCustomerModify(
   order: Order | OrderWithItems,
   onClosed?: (orderId: string) => void,
-): Promise<boolean> {
-  const check = await checkOrderEditable(order.id);
+): Promise<ModifyGate> {
+  const [check, modsResult] = await Promise.all([
+    checkOrderEditable(order.id),
+    getOrderModifications(order.id).then(
+      (mods) => ({ ok: true as const, mods }),
+      () => ({ ok: false as const }),
+    ),
+  ]);
+
   if (check.state === 'closed') {
     onClosed?.(order.id);
     alertModifyDiscarded(check.status, check.orderNumber);
-    return false;
+    return 'closed';
   }
 
   if (!canModifyOrder(order)) {
@@ -232,26 +204,101 @@ async function canEnterCustomerModify(
         tone: 'warning',
       });
     }
-    return false;
+    return 'blocked';
   }
 
-  try {
-    const mods = await getOrderModifications(order.id);
-    if (isOrderShopModified(mods)) {
-      alertShopModified();
+  if (!modsResult.ok) {
+    // Soft fail: cart can stay open; update-order will re-check on submit.
+    return 'verify_failed';
+  }
+
+  if (isOrderShopModified(modsResult.mods)) {
+    alertShopModified();
+    return 'blocked';
+  }
+
+  return 'ok';
+}
+
+function enterModifyOrder(
+  order: Order | OrderWithItems,
+  beginEditOrder: BeginEditOrder,
+  additions?: CartItem[],
+  onClosed?: (orderId: string) => void,
+) {
+  if (!tryLockModify() && !additions?.length) {
+    setModifyOpening(false);
+    return;
+  }
+
+  const rejectIfClosed = (fresh: Order | OrderWithItems | null | undefined) => {
+    const current = fresh ?? order;
+    if (canModifyOrder(current) && isOpenOrderStatus(current.status)) {
       return false;
     }
-  } catch {
-    showAppDialog({
-      title: 'Cannot modify',
-      message: 'Could not verify this order. Try again in a moment.',
-      icon: 'cloud-offline',
-      tone: 'warning',
-    });
-    return false;
+    alertModifyDiscarded(
+      (current.status as OrderStatus) ?? null,
+      current.order_number ?? null,
+    );
+    leaveFailedEdit(order.id, onClosed);
+    return true;
+  };
+
+  const snapshot = orderWithItems(order);
+  if (snapshot) {
+    const instant = instantCartItemsForEdit(snapshot);
+    if (instant.length) {
+      // Open cart immediately — verify + enrich in the background.
+      openCartForEdit(order, instant, beginEditOrder, additions);
+      void (async () => {
+        try {
+          const gate = await canEnterCustomerModify(order, onClosed);
+          // Only leave when the order is definitely not editable — keep cart on soft verify fail.
+          if (gate === 'closed' || gate === 'blocked') {
+            leaveFailedEdit(order.id, onClosed);
+            return;
+          }
+          backgroundEnrichEdit(snapshot, beginEditOrder, additions);
+        } finally {
+          unlockModify();
+        }
+      })();
+      return;
+    }
   }
 
-  return true;
+  setModifyOpening(true, 'Loading your order…');
+  void (async () => {
+    try {
+      const [gate, next] = await Promise.all([
+        canEnterCustomerModify(order, onClosed),
+        loadOrderItemsForEdit(order.id, undefined),
+      ]);
+      if (gate === 'closed' || gate === 'blocked') {
+        setModifyOpening(false);
+        return;
+      }
+      if (next === null) {
+        throw new Error('Could not load that order.');
+      }
+      const fresh = (await getMyOrderById(order.id).catch(() => null)) ?? order;
+      if (rejectIfClosed(fresh)) {
+        return;
+      }
+      openCartForEdit(fresh, next, beginEditOrder, additions);
+      void selectAddressForOrder(order).catch(() => undefined);
+    } catch (error) {
+      setModifyOpening(false);
+      showAppDialog({
+        title: 'Could not load',
+        message: error instanceof Error ? error.message : 'Could not load that order.',
+        icon: 'cloud-offline',
+        tone: 'warning',
+      });
+    } finally {
+      unlockModify();
+    }
+  })();
 }
 
 export function goModifyOrder(
@@ -259,34 +306,47 @@ export function goModifyOrder(
   beginEditOrder: BeginEditOrder,
   options?: ModifyOptions,
 ) {
-  void canEnterCustomerModify(order, options?.onClosed).then((allowed) => {
-    if (!allowed) {
-      return;
+  // Local gate only — do not wait on the network before the confirm / cart open.
+  if (!canModifyOrder(order)) {
+    setModifyOpening(false);
+    if (isOpenOrderStatus(order.status)) {
+      alertUpdateLimit(order.status);
+    } else {
+      options?.onClosed?.(order.id);
+      showAppDialog({
+        title: 'Cannot modify',
+        message: 'This order can no longer be changed.',
+        icon: 'lock-closed',
+        tone: 'warning',
+      });
     }
+    return;
+  }
 
-    if (options?.skipConfirm) {
-      enterModifyOrder(order, beginEditOrder, options.additions, options.onClosed);
-      return;
-    }
+  if (options?.skipConfirm) {
+    setModifyOpening(true, 'Opening cart…');
+    enterModifyOrder(order, beginEditOrder, options.additions, options.onClosed);
+    return;
+  }
 
-    const orderLabel = order.order_number
-      ? `order #${formatOrderNumber(order.order_number)}`
-      : 'this order';
-    showAppDialog({
-      title: 'Modify this order?',
-      message: options?.additions?.length
-        ? `Add these items to ${orderLabel}? Your current order will be updated when you tap Update order.`
-        : `Open the cart to change items on ${orderLabel}?`,
-      icon: 'create',
-      actions: [
-        {
-          label: 'Modify order',
-          onPress: () => {
-            enterModifyOrder(order, beginEditOrder, options?.additions, options?.onClosed);
-          },
+  const orderLabel = order.order_number
+    ? `order #${formatOrderNumber(order.order_number)}`
+    : 'this order';
+  showAppDialog({
+    title: 'Modify this order?',
+    message: options?.additions?.length
+      ? `Add these items to ${orderLabel}? Your current order will be updated when you tap Update order.`
+      : `Open the cart to change items on ${orderLabel}?`,
+    icon: 'create',
+    actions: [
+      {
+        label: 'Modify order',
+        onPress: () => {
+          setModifyOpening(true, 'Opening cart…');
+          enterModifyOrder(order, beginEditOrder, options?.additions, options?.onClosed);
         },
-      ],
-    });
+      },
+    ],
   });
 }
 

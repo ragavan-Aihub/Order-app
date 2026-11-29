@@ -27,6 +27,8 @@ export type CustomerListItem = {
   email: string | null;
   phone: string | null;
   source: CustomerSource | string;
+  auth_user_id: string | null;
+  is_active: boolean;
   created_at: string;
   addressCount: number;
   defaultAddress: string | null;
@@ -42,6 +44,7 @@ export type CustomerDetail = {
   source: CustomerSource | string;
   notes: string | null;
   auth_user_id: string | null;
+  is_active: boolean;
   created_at: string;
   addresses: CustomerAddress[];
   orders: Array<{
@@ -57,7 +60,9 @@ export type CustomerDetail = {
   }>;
 };
 
-export async function getCustomers(): Promise<CustomerListItem[]> {
+export async function getCustomers(options?: {
+  includeInactive?: boolean;
+}): Promise<CustomerListItem[]> {
   const session = await getAdminSession();
   if ('error' in session || !session.profile.business_id) {
     return [];
@@ -69,13 +74,19 @@ export async function getCustomers(): Promise<CustomerListItem[]> {
   }
 
   const businessId = session.profile.business_id;
+  const includeInactive = Boolean(options?.includeInactive);
+
+  let peopleQuery = supabase
+    .from('customers')
+    .select('id, name, mobile, email, source, auth_user_id, is_active, created_at')
+    .eq('business_id', businessId)
+    .order('created_at', { ascending: false });
+  if (!includeInactive) {
+    peopleQuery = peopleQuery.eq('is_active', true);
+  }
 
   const [{ data: people }, { data: addresses }, { data: orders }] = await Promise.all([
-    supabase
-      .from('customers')
-      .select('id, name, mobile, email, source, auth_user_id, created_at')
-      .eq('business_id', businessId)
-      .order('created_at', { ascending: false }),
+    peopleQuery,
     supabase
       .from('customer_addresses')
       .select('customer_id, user_id, name, mobile, address, house, locality, city, pincode, is_default, created_at')
@@ -158,6 +169,8 @@ export async function getCustomers(): Promise<CustomerListItem[]> {
       email: (person.email as string | null) ?? null,
       phone: book?.receiverPhone ?? accountMobile,
       source: person.source,
+      auth_user_id: (person.auth_user_id as string | null) ?? null,
+      is_active: person.is_active !== false,
       created_at: person.created_at,
       addressCount: book?.count ?? 0,
       defaultAddress: book?.defaultLine ?? null,
@@ -182,7 +195,7 @@ export async function getCustomerById(id: string): Promise<CustomerDetail | null
 
   const { data: person } = await supabase
     .from('customers')
-    .select('id, name, mobile, email, source, notes, auth_user_id, created_at')
+    .select('id, name, mobile, email, source, notes, auth_user_id, is_active, created_at')
     .eq('id', id)
     .eq('business_id', businessId)
     .maybeSingle();
@@ -243,6 +256,7 @@ export async function getCustomerById(id: string): Promise<CustomerDetail | null
     source: person.source,
     notes: person.notes,
     auth_user_id: person.auth_user_id,
+    is_active: person.is_active !== false,
     created_at: person.created_at,
     addresses: (addresses ?? []) as CustomerAddress[],
     orders: mergedOrders,

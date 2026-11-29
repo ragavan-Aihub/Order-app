@@ -19,6 +19,10 @@ function hideSplash() {
 
 import { useCart } from '@/cart/CartContext';
 import { goModifyOrder } from '@/cart/modify-flow';
+import {
+  isModifyOpening,
+  subscribeModifyOpening,
+} from '@/cart/modify-opening';
 import { showAppDialog } from '@/components/AppDialogHost';
 import { CancelOrderDialog } from '@/components/CancelOrderDialog';
 import { OrderBillSummary } from '@/components/OrderBillSummary';
@@ -66,6 +70,9 @@ export default function OrderDetailScreen() {
   const [adminOrderDiff, setAdminOrderDiff] = useState<CustomerAdminOrderDiff | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [modifyOpening, setModifyOpeningUi] = useState(isModifyOpening);
+
+  useEffect(() => subscribeModifyOpening(() => setModifyOpeningUi(isModifyOpening())), []);
 
   const leaveOrder = useCallback(() => {
     leaveScreen(router, '/home');
@@ -84,34 +91,47 @@ export default function OrderDetailScreen() {
     try {
       const mods = await getOrderModifications(orderId);
       const diff = pickCustomerAdminOrderDiff(mods, items);
-      setAdminOrderDiff(diff);
+      return diff;
     } catch {
-      setAdminOrderDiff(null);
+      return null;
     }
   }, []);
 
   const load = useCallback(
-    async (isRefresh = false) => {
+    async (isRefresh = false, alive?: () => boolean) => {
+      const isAlive = alive ?? (() => true);
       if (!id) {
-        setLoading(false);
+        if (isAlive()) {
+          setLoading(false);
+        }
         return;
       }
-      if (isRefresh) {
+      if (isRefresh && isAlive()) {
         setRefreshing(true);
       }
       try {
         const row = await getMyOrderById(id);
+        if (!isAlive()) {
+          return;
+        }
         setOrder(row);
-        if (row) {
-          await refreshAdminModNotice(row.id, row.order_items);
+        if (!row) {
+          setAdminOrderDiff(null);
+        } else {
+          const diff = await refreshAdminModNotice(row.id, row.order_items);
+          if (isAlive()) {
+            setAdminOrderDiff(diff);
+          }
         }
       } catch {
-        if (!isRefresh) {
+        if (!isRefresh && isAlive()) {
           setOrder(null);
         }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (isAlive()) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [id, refreshAdminModNotice],
@@ -119,7 +139,11 @@ export default function OrderDetailScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      load(false);
+      let active = true;
+      void load(false, () => active);
+      return () => {
+        active = false;
+      };
     }, [load]),
   );
 
@@ -234,17 +258,32 @@ export default function OrderDetailScreen() {
           <View style={styles.actions}>
             {showModify ? (
               <Pressable
-                onPress={() => goModifyOrder(order, beginEditOrder)}
+                onPress={() => {
+                  if (modifyOpening) {
+                    return;
+                  }
+                  goModifyOrder(order, beginEditOrder, {
+                    skipConfirm: true,
+                    onClosed: forgetOpenOrder,
+                  });
+                }}
+                disabled={modifyOpening}
                 style={({ pressed }) => [
                   styles.actionBtn,
                   styles.modifyBtn,
                   styles.actionFlex,
                   !showCancel && styles.actionSolo,
-                  pressed && styles.modifyPressed,
+                  pressed && !modifyOpening && styles.modifyPressed,
+                  modifyOpening && styles.modifyBusy,
                 ]}
                 accessibilityRole="button"
+                accessibilityState={{ busy: modifyOpening }}
               >
-                <Text style={styles.modifyLabel}>Modify order</Text>
+                {modifyOpening ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : (
+                  <Text style={styles.modifyLabel}>Modify order</Text>
+                )}
               </Pressable>
             ) : null}
             {showCancel ? (
@@ -478,6 +517,9 @@ const styles = StyleSheet.create({
   modifyPressed: {
     opacity: 0.88,
     backgroundColor: colors.primarySoft,
+  },
+  modifyBusy: {
+    opacity: 0.92,
   },
   modifyLabel: {
     color: colors.primaryDark,

@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { CustomerActiveToggle } from '@/components/CustomerActiveToggle';
 import { CustomerAddressBook } from '@/components/CustomerAddressBook';
 import { CustomerDeleteButton } from '@/components/CustomerDeleteButton';
+import { CustomerMergePanel } from '@/components/CustomerMergePanel';
 import { getCustomerById } from '@/services/customers';
 import { customerSourceLabel } from '@/types/customer';
 import { formatDateTime, formatOrderNumber, formatPrice } from '@/utils/format';
@@ -16,6 +18,8 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
   if (!customer) {
     notFound();
   }
+
+  const isGoogleLinked = Boolean(customer.auth_user_id);
 
   return (
     <div className="space-y-6">
@@ -31,23 +35,54 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
             customer.mobile ||
             'No phone'}{' '}
           · {customerSourceLabel(customer.source)}
+          {isGoogleLinked ? ' · Google account' : ''}
+          {!customer.is_active ? ' · Inactive' : ''}
         </p>
         <p className="mt-1 text-sm text-stone-500">Created {formatDateTime(customer.created_at)}</p>
+        {!customer.is_active ? (
+          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            This customer is inactive (no new admin orders). On Customers, choose the Inactive filter to find them, or
+            Reactivate below.
+          </p>
+        ) : null}
+        {isGoogleLinked ? (
+          <p className="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950">
+            Addresses are owned by this Google customer in the app. Admin can place orders only to their saved
+            addresses. Google accounts cannot be marked inactive here — they are cleared with go-live wipe.
+          </p>
+        ) : null}
         <div className="mt-3 flex flex-wrap gap-2">
-          <Link
-            href={`/customers/${customer.id}/orders/new`}
-            className="inline-flex min-h-10 items-center rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
-            Place order
-          </Link>
+          {customer.is_active ? (
+            <Link
+              href={`/customers/${customer.id}/orders/new`}
+              className="inline-flex min-h-10 items-center rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"
+            >
+              Place order
+            </Link>
+          ) : null}
           <Link
             href={`/customers/${customer.id}/edit`}
             className="inline-flex min-h-10 items-center rounded-lg border border-stone-300 px-4 text-sm font-medium"
           >
             Edit
           </Link>
-          <CustomerDeleteButton customerId={customer.id} disabled={customer.orders.length > 0} />
+          <CustomerActiveToggle
+            customerId={customer.id}
+            isActive={customer.is_active}
+            isGoogleLinked={isGoogleLinked}
+          />
+          {!isGoogleLinked ? (
+            <CustomerDeleteButton
+              customerId={customer.id}
+              disabled={customer.orders.length > 0 || !customer.is_active}
+            />
+          ) : null}
         </div>
+        {customer.is_active ? (
+          <div className="mt-3">
+            <CustomerMergePanel customerId={customer.id} isGoogleLinked={isGoogleLinked} />
+          </div>
+        ) : null}
       </div>
 
       <CustomerAddressBook
@@ -60,6 +95,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
           customer.mobile ||
           ''
         }
+        readOnly={isGoogleLinked}
       />
 
       {customer.orders.length > 0 ? (

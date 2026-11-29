@@ -141,10 +141,10 @@ export default function AccountScreen() {
               onPress={openAddress}
               style={styles.editBtn}
               accessibilityRole="button"
-              accessibilityLabel="Edit delivery details"
+              accessibilityLabel="Manage delivery addresses"
               hitSlop={8}
             >
-              <Ionicons name="pencil" size={18} color="#166534" />
+              <Ionicons name="location-outline" size={18} color="#166534" />
             </Pressable>
           ) : null}
         </View>

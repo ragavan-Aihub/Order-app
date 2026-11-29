@@ -17,6 +17,7 @@ export type ExistingCustomerMatch = {
   name: string | null;
   mobile: string | null;
   source: string;
+  auth_user_id: string | null;
   orderCount: number;
   defaultAddress: string | null;
   addresses: CustomerAddress[];
@@ -74,9 +75,69 @@ function revalidateCustomers(customerId?: string) {
   revalidatePath('/');
 }
 
+async function buildCustomerMatch(
+  ctx: AdminContext,
+  person: {
+    id: string;
+    name: string | null;
+    mobile: string | null;
+    source: string;
+    auth_user_id: string | null;
+  },
+): Promise<ExistingCustomerMatch> {
+  const addressFilter = person.auth_user_id
+    ? `customer_id.eq.${person.id},user_id.eq.${person.auth_user_id}`
+    : `customer_id.eq.${person.id}`;
+
+  const [{ data: addresses }, { count }] = await Promise.all([
+    ctx.supabase
+      .from('customer_addresses')
+      .select(
+        'id, user_id, customer_id, label, name, mobile, alt_mobile, house, locality, address, city, pincode, instructions, is_default, community_id',
+      )
+      .eq('business_id', ctx.businessId)
+      .or(addressFilter)
+      .order('is_default', { ascending: false }),
+    ctx.supabase
+      .from('orders')
+      .select('id', { count: 'exact', head: true })
+      .eq('business_id', ctx.businessId)
+      .eq('customer_id', person.id),
+  ]);
+
+  const seen = new Set<string>();
+  const book = ((addresses ?? []) as CustomerAddress[]).filter((row) => {
+    if (seen.has(row.id)) {
+      return false;
+    }
+    seen.add(row.id);
+    return true;
+  });
+  const preferred = book.find((item) => item.is_default) ?? book[0];
+  return {
+    id: person.id,
+    name: person.name,
+    mobile: person.mobile,
+    source: person.source,
+    auth_user_id: person.auth_user_id,
+    orderCount: count ?? 0,
+    defaultAddress: preferred
+      ? composeAddressLine(
+          preferred.house ?? '',
+          preferred.address ?? '',
+          preferred.locality ?? '',
+          preferred.city ?? '',
+          stateFromPincode(preferred.pincode),
+        )
+      : null,
+    addresses: book,
+  };
+}
+
 export async function findCustomerByMobile(mobile: string): Promise<{
   error: string | null;
   customer?: ExistingCustomerMatch;
+  customers?: ExistingCustomerMatch[];
 }> {
   const ctx = await requireAdmin();
   if ('error' in ctx) {
@@ -88,53 +149,87 @@ export async function findCustomerByMobile(mobile: string): Promise<{
     return { error: null };
   }
 
-  const { data: person } = await ctx.supabase
-    .from('customers')
-    .select('id, name, mobile, source')
-    .eq('business_id', ctx.businessId)
-    .eq('mobile', digits)
-    .maybeSingle();
+  // Match account phone and receiver phones on saved addresses (two people can share a number).
+  const [{ data: byAccount }, { data: addressHits }] = await Promise.all([
+    ctx.supabase
+      .from('customers')
+      .select('id, name, mobile, source, auth_user_id, is_active')
+      .eq('business_id', ctx.businessId)
+      .eq('mobile', digits)
+      .eq('is_active', true)
+      .order('created_at', { ascending: true }),
+    ctx.supabase
+      .from('customer_addresses')
+      .select('customer_id, user_id, mobile')
+      .eq('business_id', ctx.businessId)
+      .eq('mobile', digits),
+  ]);
 
-  if (!person) {
+  const idSet = new Set<string>();
+  for (const row of byAccount ?? []) {
+    idSet.add(row.id as string);
+  }
+
+  const orphanAuthIds = new Set<string>();
+  for (const row of addressHits ?? []) {
+    if (row.customer_id) {
+      idSet.add(row.customer_id as string);
+    } else if (row.user_id) {
+      orphanAuthIds.add(row.user_id as string);
+    }
+  }
+
+  if (orphanAuthIds.size > 0) {
+    const { data: byAuth } = await ctx.supabase
+      .from('customers')
+      .select('id, name, mobile, source, auth_user_id, is_active')
+      .eq('business_id', ctx.businessId)
+      .eq('is_active', true)
+      .in('auth_user_id', [...orphanAuthIds]);
+    for (const row of byAuth ?? []) {
+      idSet.add(row.id as string);
+    }
+  }
+
+  if (idSet.size === 0) {
     return { error: null };
   }
 
-  const [{ data: addresses }, { count }] = await Promise.all([
-    ctx.supabase
-      .from('customer_addresses')
-      .select(
-        'id, user_id, customer_id, label, name, mobile, alt_mobile, house, locality, address, city, pincode, instructions, is_default',
-      )
-      .eq('business_id', ctx.businessId)
-      .eq('customer_id', person.id),
-    ctx.supabase
-      .from('orders')
-      .select('id', { count: 'exact', head: true })
-      .eq('business_id', ctx.businessId)
-      .eq('customer_id', person.id),
-  ]);
+  const { data: people } = await ctx.supabase
+    .from('customers')
+    .select('id, name, mobile, source, auth_user_id, is_active')
+    .eq('business_id', ctx.businessId)
+    .eq('is_active', true)
+    .in('id', [...idSet])
+    .order('created_at', { ascending: true });
 
-  const book = (addresses ?? []) as CustomerAddress[];
-  const preferred = book.find((item) => item.is_default) ?? book[0];
+  const rows = people ?? [];
+  if (rows.length === 0) {
+    return { error: null };
+  }
+
+  // Prefer Google-linked first in the list for the single-customer convenience field.
+  const ordered = [
+    ...rows.filter((row) => Boolean(row.auth_user_id)),
+    ...rows.filter((row) => !row.auth_user_id),
+  ];
+
+  const customers = await Promise.all(
+    ordered.map((row) =>
+      buildCustomerMatch(ctx, {
+        id: row.id as string,
+        name: row.name as string | null,
+        mobile: row.mobile as string | null,
+        source: row.source as string,
+        auth_user_id: (row.auth_user_id as string | null) ?? null,
+      }),
+    ),
+  );
+
   return {
     error: null,
-    customer: {
-      id: person.id,
-      name: person.name,
-      mobile: person.mobile,
-      source: person.source,
-      orderCount: count ?? 0,
-      defaultAddress: preferred
-        ? composeAddressLine(
-            preferred.house ?? '',
-            preferred.address ?? '',
-            preferred.locality ?? '',
-            preferred.city ?? '',
-            stateFromPincode(preferred.pincode),
-          )
-        : null,
-      addresses: book,
-    },
+    customer: customers[0],
+    customers,
   };
 }
 
@@ -313,6 +408,23 @@ export async function deleteCustomer(customerId: string): Promise<{ error: strin
     return { error: ctx.error };
   }
 
+  const { data: doomed } = await ctx.supabase
+    .from('customers')
+    .select('name, auth_user_id')
+    .eq('id', customerId)
+    .eq('business_id', ctx.businessId)
+    .maybeSingle();
+
+  if (!doomed) {
+    return { error: 'Customer not found.' };
+  }
+  if (doomed.auth_user_id) {
+    return {
+      error:
+        'This is a Google-linked customer. Merge phone duplicates into them if needed — never delete the Google customer.',
+    };
+  }
+
   const { count } = await ctx.supabase
     .from('orders')
     .select('id', { count: 'exact', head: true })
@@ -322,13 +434,6 @@ export async function deleteCustomer(customerId: string): Promise<{ error: strin
   if ((count ?? 0) > 0) {
     return { error: 'This customer has orders. Cancel or keep the contact; do not delete it.' };
   }
-
-  const { data: doomed } = await ctx.supabase
-    .from('customers')
-    .select('name')
-    .eq('id', customerId)
-    .eq('business_id', ctx.businessId)
-    .maybeSingle();
 
   const { error } = await ctx.supabase.from('customers').delete().eq('id', customerId).eq('business_id', ctx.businessId);
   if (error) {
@@ -342,6 +447,523 @@ export async function deleteCustomer(customerId: string): Promise<{ error: strin
     summary: `Deleted customer ${doomed?.name ?? 'contact'}`,
   });
   revalidateCustomers();
+  return { error: null };
+}
+
+/** Admin/phone customers only. Google-linked customers cannot be inactivated. */
+export async function setCustomerActive(
+  customerId: string,
+  isActive: boolean,
+): Promise<{ error: string | null }> {
+  const ctx = await requireAdmin();
+  if ('error' in ctx) {
+    return { error: ctx.error };
+  }
+
+  const { data: person } = await ctx.supabase
+    .from('customers')
+    .select('id, name, mobile, auth_user_id, is_active, notes')
+    .eq('id', customerId)
+    .eq('business_id', ctx.businessId)
+    .maybeSingle();
+
+  if (!person) {
+    return { error: 'Customer not found.' };
+  }
+  if (person.auth_user_id) {
+    return {
+      error:
+        'Google-linked customers cannot be inactivated. Use merge for phone duplicates, or clear data at go-live.',
+    };
+  }
+
+  if (person.is_active === isActive) {
+    return { error: null };
+  }
+
+  const patch: { is_active: boolean; mobile?: null; notes?: string } = { is_active: isActive };
+  if (!isActive) {
+    const digits = normalizeMobile(person.mobile ?? '');
+    // Free the unique mobile so another active contact can use it.
+    patch.mobile = null;
+    patch.notes = [
+      (person.notes as string | null)?.trim(),
+      digits.length === 10 ? `Marked inactive by admin (was mobile ${digits}).` : 'Marked inactive by admin.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  const { error } = await ctx.supabase
+    .from('customers')
+    .update(patch)
+    .eq('id', customerId)
+    .eq('business_id', ctx.businessId);
+  if (error) {
+    return { error: error.message };
+  }
+
+  await logAdminAudit(auditCtx(ctx), {
+    action: isActive ? 'customer.reactivate' : 'customer.inactivate',
+    entityType: 'customer',
+    entityId: customerId,
+    summary: isActive
+      ? `Reactivated customer ${person.name ?? customerId}`
+      : `Inactivated customer ${person.name ?? customerId}`,
+  });
+  revalidateCustomers(customerId);
+  return { error: null };
+}
+
+export type MergeCandidate = {
+  id: string;
+  name: string | null;
+  mobile: string | null;
+  email: string | null;
+  source: string;
+  auth_user_id: string | null;
+  is_active: boolean;
+  orderCount: number;
+};
+
+async function withOrderCounts(
+  ctx: AdminContext,
+  rows: Array<{
+    id: string;
+    name: string | null;
+    mobile: string | null;
+    email: string | null;
+    source: string;
+    auth_user_id: string | null;
+    is_active: boolean;
+  }>,
+): Promise<MergeCandidate[]> {
+  const out: MergeCandidate[] = [];
+  for (const row of rows) {
+    const { count } = await ctx.supabase
+      .from('orders')
+      .select('id', { count: 'exact', head: true })
+      .eq('business_id', ctx.businessId)
+      .eq('customer_id', row.id);
+    out.push({
+      id: row.id,
+      name: row.name,
+      mobile: row.mobile,
+      email: row.email,
+      source: row.source,
+      auth_user_id: row.auth_user_id,
+      is_active: row.is_active,
+      orderCount: count ?? 0,
+    });
+  }
+  return out;
+}
+
+/**
+ * Merge candidates: admin/phone (no auth) ↔ Google only, same mobile.
+ * Also returns other Google accounts that share this mobile (phone assignment, not merge).
+ */
+export async function listMergeCandidates(customerId: string): Promise<{
+  error: string | null;
+  role?: 'google' | 'duplicate';
+  candidates?: MergeCandidate[];
+  googlePhoneConflicts?: MergeCandidate[];
+}> {
+  const ctx = await requireAdmin();
+  if ('error' in ctx) {
+    return { error: ctx.error };
+  }
+
+  const { data: person } = await ctx.supabase
+    .from('customers')
+    .select('id, name, mobile, email, source, auth_user_id, is_active')
+    .eq('id', customerId)
+    .eq('business_id', ctx.businessId)
+    .maybeSingle();
+
+  if (!person) {
+    return { error: 'Customer not found.' };
+  }
+
+  const role: 'google' | 'duplicate' = person.auth_user_id ? 'google' : 'duplicate';
+  const digits = normalizeMobile(person.mobile ?? '');
+  if (digits.length !== 10) {
+    return { error: null, role, candidates: [], googlePhoneConflicts: [] };
+  }
+
+  const { data: rows } = await ctx.supabase
+    .from('customers')
+    .select('id, name, mobile, email, source, auth_user_id, is_active')
+    .eq('business_id', ctx.businessId)
+    .eq('mobile', digits)
+    .eq('is_active', true)
+    .neq('id', customerId);
+
+  const peers = (rows ?? []).map((row) => ({
+    id: row.id as string,
+    name: row.name as string | null,
+    mobile: row.mobile as string | null,
+    email: (row.email as string | null) ?? null,
+    source: row.source as string,
+    auth_user_id: (row.auth_user_id as string | null) ?? null,
+    is_active: row.is_active !== false,
+  }));
+
+  // Merge only admin/non-Google ↔ Google with exact same mobile.
+  const mergePeers =
+    role === 'google'
+      ? peers.filter((row) => !row.auth_user_id)
+      : peers.filter((row) => Boolean(row.auth_user_id));
+
+  // Same mobile on two Google rows (rare under unique constraint; still surface if present).
+  // Also detect via profiles.mobile when this customer is Google-linked.
+  let googleConflicts = peers.filter((row) => Boolean(row.auth_user_id) && Boolean(person.auth_user_id));
+
+  if (person.auth_user_id) {
+    const { data: profileHits } = await ctx.supabase
+      .from('profiles')
+      .select('id, mobile')
+      .eq('role', 'customer')
+      .eq('mobile', digits)
+      .neq('id', person.auth_user_id);
+
+    const profileAuthIds = (profileHits ?? []).map((row) => row.id as string);
+    if (profileAuthIds.length > 0) {
+      const { data: byProfile } = await ctx.supabase
+        .from('customers')
+        .select('id, name, mobile, email, source, auth_user_id, is_active')
+        .eq('business_id', ctx.businessId)
+        .eq('is_active', true)
+        .in('auth_user_id', profileAuthIds)
+        .neq('id', customerId);
+
+      const extra = (byProfile ?? [])
+        .filter((row) => Boolean(row.auth_user_id))
+        .map((row) => ({
+          id: row.id as string,
+          name: row.name as string | null,
+          mobile: row.mobile as string | null,
+          email: (row.email as string | null) ?? null,
+          source: row.source as string,
+          auth_user_id: (row.auth_user_id as string | null) ?? null,
+          is_active: row.is_active !== false,
+        }));
+
+      const seen = new Set(googleConflicts.map((row) => row.id));
+      for (const row of extra) {
+        if (!seen.has(row.id)) {
+          googleConflicts.push(row);
+          seen.add(row.id);
+        }
+      }
+    }
+  }
+
+  const [candidates, googlePhoneConflicts] = await Promise.all([
+    withOrderCounts(ctx, mergePeers),
+    withOrderCounts(ctx, googleConflicts),
+  ]);
+
+  return { error: null, role, candidates, googlePhoneConflicts };
+}
+
+/**
+ * Two Google accounts share a phone: keeper keeps customers.mobile; other clears it.
+ * Both stay active. No orders/addresses moved.
+ */
+export async function assignSharedMobileToGoogleCustomer(input: {
+  keeperId: string;
+  otherId: string;
+}): Promise<{ error: string | null }> {
+  const ctx = await requireAdmin();
+  if ('error' in ctx) {
+    return { error: ctx.error };
+  }
+
+  if (input.keeperId === input.otherId) {
+    return { error: 'Pick two different Google customers.' };
+  }
+
+  const [{ data: keeper }, { data: other }] = await Promise.all([
+    ctx.supabase
+      .from('customers')
+      .select('id, name, mobile, notes, auth_user_id, is_active')
+      .eq('id', input.keeperId)
+      .eq('business_id', ctx.businessId)
+      .maybeSingle(),
+    ctx.supabase
+      .from('customers')
+      .select('id, name, mobile, notes, auth_user_id, is_active')
+      .eq('id', input.otherId)
+      .eq('business_id', ctx.businessId)
+      .maybeSingle(),
+  ]);
+
+  if (!keeper || !other) {
+    return { error: 'Customer not found.' };
+  }
+  if (!keeper.auth_user_id || !other.auth_user_id) {
+    return { error: 'Both customers must be Google-linked.' };
+  }
+  if (keeper.is_active === false || other.is_active === false) {
+    return { error: 'Both Google customers must be active.' };
+  }
+
+  const keeperMobile = normalizeMobile(keeper.mobile ?? '');
+  const otherMobile = normalizeMobile(other.mobile ?? '');
+
+  let shared = '';
+  if (keeperMobile.length === 10 && otherMobile.length === 10 && keeperMobile === otherMobile) {
+    shared = keeperMobile;
+  } else if (keeperMobile.length === 10 && otherMobile.length !== 10) {
+    shared = keeperMobile;
+  } else if (otherMobile.length === 10 && keeperMobile.length !== 10) {
+    shared = otherMobile;
+  } else {
+    // Fall back to profile mobiles when customer rows don't both hold the number.
+    const [{ data: keeperProfile }, { data: otherProfile }] = await Promise.all([
+      ctx.supabase.from('profiles').select('mobile').eq('id', keeper.auth_user_id).maybeSingle(),
+      ctx.supabase.from('profiles').select('mobile').eq('id', other.auth_user_id).maybeSingle(),
+    ]);
+    const pm1 = normalizeMobile(keeperProfile?.mobile ?? '');
+    const pm2 = normalizeMobile(otherProfile?.mobile ?? '');
+    if (pm1.length === 10 && pm2.length === 10 && pm1 === pm2) {
+      shared = pm1;
+    } else if (pm1.length === 10) {
+      shared = pm1;
+    } else if (pm2.length === 10) {
+      shared = pm2;
+    }
+  }
+
+  if (shared.length !== 10) {
+    return { error: 'Could not find a shared 10-digit mobile to assign.' };
+  }
+
+  if (keeperMobile !== shared) {
+    const { error: keepError } = await ctx.supabase
+      .from('customers')
+      .update({ mobile: shared })
+      .eq('id', keeper.id)
+      .eq('business_id', ctx.businessId);
+    if (keepError) {
+      return { error: keepError.message };
+    }
+  }
+
+  const { error: clearError } = await ctx.supabase
+    .from('customers')
+    .update({
+      mobile: null,
+      notes: [
+        (other.notes as string | null)?.trim(),
+        `Phone ${shared} assigned to Google customer ${keeper.id}.`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    })
+    .eq('id', other.id)
+    .eq('business_id', ctx.businessId);
+  if (clearError) {
+    return { error: clearError.message };
+  }
+
+  await ctx.supabase
+    .from('profiles')
+    .update({ mobile: shared })
+    .eq('id', keeper.auth_user_id)
+    .eq('role', 'customer');
+
+  const { data: otherProfile } = await ctx.supabase
+    .from('profiles')
+    .select('mobile')
+    .eq('id', other.auth_user_id)
+    .eq('role', 'customer')
+    .maybeSingle();
+  if (normalizeMobile(otherProfile?.mobile ?? '') === shared) {
+    await ctx.supabase
+      .from('profiles')
+      .update({ mobile: null })
+      .eq('id', other.auth_user_id)
+      .eq('role', 'customer');
+  }
+
+  await logAdminAudit(auditCtx(ctx), {
+    action: 'customer.assign_shared_mobile',
+    entityType: 'customer',
+    entityId: keeper.id as string,
+    summary: `Assigned shared mobile ${shared} to ${keeper.name ?? keeper.id}; cleared from ${other.name ?? other.id}`,
+    details: { keeper_id: keeper.id, other_id: other.id, mobile: shared },
+  });
+  revalidateCustomers(keeper.id as string);
+  revalidateCustomers(other.id as string);
+  return { error: null };
+}
+
+/**
+ * Merge a phone/admin duplicate into the Google-linked survivor.
+ * Moves orders + addresses, copies missing mobile/name fields, inactivates the duplicate.
+ * Never deletes or inactivates the Google customer.
+ */
+export async function mergeIntoGoogleCustomer(input: {
+  googleCustomerId: string;
+  duplicateCustomerId: string;
+}): Promise<{ error: string | null }> {
+  const ctx = await requireAdmin();
+  if ('error' in ctx) {
+    return { error: ctx.error };
+  }
+
+  if (input.googleCustomerId === input.duplicateCustomerId) {
+    return { error: 'Pick two different customers to merge.' };
+  }
+
+  const [{ data: google }, { data: duplicate }] = await Promise.all([
+    ctx.supabase
+      .from('customers')
+      .select('id, name, mobile, email, notes, auth_user_id, is_active, source')
+      .eq('id', input.googleCustomerId)
+      .eq('business_id', ctx.businessId)
+      .maybeSingle(),
+    ctx.supabase
+      .from('customers')
+      .select('id, name, mobile, email, notes, auth_user_id, is_active, source')
+      .eq('id', input.duplicateCustomerId)
+      .eq('business_id', ctx.businessId)
+      .maybeSingle(),
+  ]);
+
+  if (!google || !duplicate) {
+    return { error: 'Customer not found.' };
+  }
+  if (!google.auth_user_id) {
+    return { error: 'The survivor must be the Google-linked customer.' };
+  }
+  if (google.is_active === false) {
+    return { error: 'The Google customer is inactive. Reactivate them before merging.' };
+  }
+  if (duplicate.auth_user_id) {
+    return {
+      error:
+        'Cannot merge two Google-linked customers. Use “Keep phone on this customer” to assign the shared number instead.',
+    };
+  }
+  if (duplicate.is_active === false) {
+    return { error: 'This admin customer is already inactive.' };
+  }
+
+  const googleMobile = normalizeMobile(google.mobile ?? '');
+  const dupMobile = normalizeMobile(duplicate.mobile ?? '');
+  if (dupMobile.length !== 10) {
+    return { error: 'The admin customer must have a 10-digit mobile that matches the Google customer.' };
+  }
+  if (googleMobile.length === 10 && googleMobile !== dupMobile) {
+    return { error: 'Mobiles do not match. Merge only when the admin and Google customers share the same number.' };
+  }
+
+  const patchGoogle: Record<string, string | null> = {};
+  if (googleMobile.length !== 10) {
+    patchGoogle.mobile = dupMobile;
+  }
+  if (!(google.name as string | null)?.trim() && (duplicate.name as string | null)?.trim()) {
+    patchGoogle.name = (duplicate.name as string).trim();
+  }
+  if (!(google.email as string | null)?.trim() && (duplicate.email as string | null)?.trim()) {
+    patchGoogle.email = (duplicate.email as string).trim();
+  }
+  const noteBits = [(google.notes as string | null)?.trim(), (duplicate.notes as string | null)?.trim()].filter(
+    Boolean,
+  );
+  if (noteBits.length > 0) {
+    patchGoogle.notes = noteBits.join('\n');
+  }
+  if (Object.keys(patchGoogle).length > 0) {
+    const { error: googlePatchError } = await ctx.supabase
+      .from('customers')
+      .update(patchGoogle)
+      .eq('id', google.id)
+      .eq('business_id', ctx.businessId);
+    if (googlePatchError) {
+      return { error: googlePatchError.message };
+    }
+  }
+
+  // Move orders onto the Google customer and attach the auth user when missing.
+  const { error: orderMoveError } = await ctx.supabase
+    .from('orders')
+    .update({ customer_id: google.id, user_id: google.auth_user_id })
+    .eq('customer_id', duplicate.id)
+    .eq('business_id', ctx.businessId);
+  if (orderMoveError) {
+    return { error: orderMoveError.message };
+  }
+
+  // Move addresses: re-point to Google + auth user_id; keep at most 3 total.
+  const [{ data: googleAddresses }, { data: dupAddresses }] = await Promise.all([
+    ctx.supabase
+      .from('customer_addresses')
+      .select('id')
+      .eq('business_id', ctx.businessId)
+      .or(`customer_id.eq.${google.id},user_id.eq.${google.auth_user_id}`),
+    ctx.supabase
+      .from('customer_addresses')
+      .select('id')
+      .eq('business_id', ctx.businessId)
+      .eq('customer_id', duplicate.id)
+      .order('is_default', { ascending: false }),
+  ]);
+
+  const googleCount = (googleAddresses ?? []).length;
+  const slots = Math.max(0, 3 - googleCount);
+  const toMove = (dupAddresses ?? []).slice(0, slots);
+  const toDrop = (dupAddresses ?? []).slice(slots);
+
+  for (const row of toMove) {
+    const { error: moveError } = await ctx.supabase
+      .from('customer_addresses')
+      .update({
+        customer_id: google.id,
+        user_id: google.auth_user_id,
+        is_default: googleCount === 0 && row.id === toMove[0]?.id,
+      })
+      .eq('id', row.id)
+      .eq('business_id', ctx.businessId);
+    if (moveError) {
+      return { error: moveError.message };
+    }
+  }
+  for (const row of toDrop) {
+    await ctx.supabase.from('customer_addresses').delete().eq('id', row.id).eq('business_id', ctx.businessId);
+  }
+
+  // Free the mobile unique key, then inactivate the duplicate (never delete Google).
+  const { error: inactivateError } = await ctx.supabase
+    .from('customers')
+    .update({
+      is_active: false,
+      mobile: null,
+      notes: [
+        (duplicate.notes as string | null)?.trim(),
+        `Merged into Google customer ${google.id}${dupMobile ? ` (was mobile ${dupMobile})` : ''}.`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    })
+    .eq('id', duplicate.id)
+    .eq('business_id', ctx.businessId);
+  if (inactivateError) {
+    return { error: inactivateError.message };
+  }
+
+  await logAdminAudit(auditCtx(ctx), {
+    action: 'customer.merge_into_google',
+    entityType: 'customer',
+    entityId: google.id as string,
+    summary: `Merged ${duplicate.name ?? 'duplicate'} into Google customer ${google.name ?? google.id}`,
+    details: { duplicate_id: duplicate.id, google_id: google.id },
+  });
+  revalidateCustomers(google.id as string);
+  revalidateCustomers(duplicate.id as string);
   return { error: null };
 }
 
@@ -382,6 +1004,12 @@ export async function saveCustomerAddress(
 
   if (!customer) {
     return { error: 'Customer not found.' };
+  }
+  if (customer.auth_user_id) {
+    return {
+      error:
+        'This Google customer owns their address book. Ask them to add or edit addresses in the app — admin cannot change them.',
+    };
   }
 
   const house = input.house.trim();
@@ -475,6 +1103,23 @@ export async function deleteCustomerAddress(
     return { error: ctx.error };
   }
 
+  const { data: customer } = await ctx.supabase
+    .from('customers')
+    .select('id, auth_user_id')
+    .eq('id', customerId)
+    .eq('business_id', ctx.businessId)
+    .maybeSingle();
+
+  if (!customer) {
+    return { error: 'Customer not found.' };
+  }
+  if (customer.auth_user_id) {
+    return {
+      error:
+        'This Google customer owns their address book. Ask them to manage addresses in the app.',
+    };
+  }
+
   const { error } = await ctx.supabase
     .from('customer_addresses')
     .delete()
@@ -519,13 +1164,16 @@ export async function createAdminOrder(input: {
 
   const { data: customer } = await ctx.supabase
     .from('customers')
-    .select('id, name, mobile, auth_user_id')
+    .select('id, name, mobile, auth_user_id, is_active')
     .eq('id', input.customerId)
     .eq('business_id', ctx.businessId)
     .maybeSingle();
 
   if (!customer) {
     return { error: 'Customer not found.' };
+  }
+  if (customer.is_active === false) {
+    return { error: 'This customer was merged/inactivated. Use the Google-linked customer instead.' };
   }
 
   const orderContactName = input.contactName.trim();
@@ -564,6 +1212,22 @@ export async function createAdminOrder(input: {
   const owned = (books ?? []).filter(
     (row) => row.customer_id === customer.id || (customer.auth_user_id && row.user_id === customer.auth_user_id),
   );
+
+  // Google-linked customers own their address book: admin may only order to a saved address.
+  if (customer.auth_user_id) {
+    if (owned.length === 0) {
+      return {
+        error:
+          'This Google customer has no saved address yet. Ask them to add one in the app before placing an admin order.',
+      };
+    }
+    if (!input.addressId) {
+      return {
+        error: 'Choose one of this Google customer’s saved addresses. Admin cannot invent a new delivery address.',
+      };
+    }
+  }
+
   const book = input.addressId
     ? owned.find((row) => row.id === input.addressId)
     : owned.find((row) => row.pincode === pincode && row.community_id) ?? owned.find((row) => row.community_id);

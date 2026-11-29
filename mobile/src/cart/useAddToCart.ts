@@ -36,41 +36,39 @@ export function useAddToCart() {
         return addItem(product, quantity, extras);
       }
 
-      void (async () => {
-        const check = await checkOrderEditable(blocking.id);
-        if (check.state === 'closed') {
-          // Delivered / cancelled — clear stale cache and start a new cart.
-          forgetOpenOrder(blocking.id);
+      // Local gate only — show confirm immediately (no network wait before the dialog).
+      if (!canModifyOrder(blocking)) {
+        showAppDialog({
+          title: 'Order already placed',
+          message: `Order #${formatOrderNumber(blocking.order_number)} can no longer be changed.`,
+          icon: 'lock-closed',
+          tone: 'warning',
+        });
+        void checkOrderEditable(blocking.id).then((check) => {
+          if (check.state === 'closed') {
+            forgetOpenOrder(blocking.id);
+            refreshOpenOrder();
+          }
+        });
+        return false;
+      }
+
+      markExpectingCartItems();
+      if (editingOrderId === blocking.id) {
+        addItem(product, quantity, extras);
+        router.navigate('/cart');
+        return true;
+      }
+
+      // Keep confirm so the user understands why edit cart opens.
+      goModifyOrder(blocking, beginEditOrder, {
+        additions: [cartItemFromAdd(product, quantity, extras)],
+        onClosed: (orderId) => {
+          forgetOpenOrder(orderId);
           refreshOpenOrder();
           addItem(product, quantity, extras);
-          return;
-        }
-
-        if (!canModifyOrder(blocking)) {
-          showAppDialog({
-            title: 'Order already placed',
-            message: `Order #${formatOrderNumber(blocking.order_number)} can no longer be changed.`,
-            icon: 'lock-closed',
-            tone: 'warning',
-          });
-          return;
-        }
-
-        markExpectingCartItems();
-        if (editingOrderId === blocking.id) {
-          addItem(product, quantity, extras);
-          router.navigate('/cart');
-          return;
-        }
-
-        goModifyOrder(blocking, beginEditOrder, {
-          additions: [cartItemFromAdd(product, quantity, extras)],
-          onClosed: (orderId) => {
-            forgetOpenOrder(orderId);
-            refreshOpenOrder();
-          },
-        });
-      })();
+        },
+      });
 
       return true;
     },

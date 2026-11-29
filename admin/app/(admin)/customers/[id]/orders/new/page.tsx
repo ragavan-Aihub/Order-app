@@ -44,6 +44,7 @@ export default async function NewCustomerOrderPage({ params }: { params: Promise
             source: customer.source,
             orderCount: customer.orders.length,
             defaultAddress,
+            auth_user_id: customer.auth_user_id,
           },
         ]}
         selectedCustomerId={customer.id}
