@@ -427,10 +427,10 @@ The customer sees the order as cancelled, with the reason. If the order was alre
 Use this when a customer orders by phone or in person.
 
 1. Go to **Orders**, then **Create order**. Or open a customer and tap **Place order**.
-2. **Customer:** search by name or phone (press space to see everyone), or choose **New customer** and enter name and 10-digit phone.
-   - If the phone number already exists, a message says "Mobile number already exists" and offers **Load this customer**.
-   - For a new customer, fill in the address and tap **Deliver to this address**. The form then shows the customer and address in the same compact style as an existing customer, with **Change** and **Discard**. The customer is not stored until you tap **Create order**. If the order cannot be created, the new customer is removed again.
-3. **Delivery address:** use a saved address, or tap **Change / add address** to type one. A typed address is used for this order only. It is saved to the address book only for a brand-new customer.
+2. **Customer:** search by name or phone (press space to see everyone), or choose **New customer** and enter name and phone.
+   - After a **10-digit mobile**, matching customers appear with **name and every saved address**. Pick one and tap **Use this customer**, or **Different number**.
+   - For a brand-new customer with no match, fill in the address and tap **Deliver to this address**. The customer is not stored until you tap **Create order**.
+3. **Delivery address:** use a saved address. For phone customers you can tap **Change / add address** to type one for this order. For **Google** customers you must use a saved app address (no freeform new address).
 4. **Products:** tap the search. The open list shows products you can sell. Coming soon and inactive products stay out of that list. Search a Coming soon name and it appears at the bottom under **Coming soon**. Search an inactive name and it appears under **Inactive**. Neither can be added. Tap a product you can sell, then set the quantity.
 5. **Payment:** Cash, UPI or **Not yet** (default). The choice you tap fills the whole button (green for Cash and UPI, amber for Not yet).
 6. **Notes (optional):** shown with the delivery details.
@@ -485,20 +485,27 @@ Rules: up to 250 products per file. The image file must be on the same computer 
 
 #### Customers list
 
-- Shows app sign-ups and customers you added.
-- **Search** by name, phone or address.
-- Columns: customer, source, default address, number of saved addresses (out of 3), number of orders, last order.
+- Shows app sign-ups (Google or phone) and customers you added.
+- **Search** by name, phone or email.
+- Under search: **All**, **Active** (default), **Inactive** filters.
+- Columns: customer, phone, source (Google labelled when linked), default address, saved addresses (out of 3), orders, created, last order. Inactive rows are marked.
 
 #### Adding a customer
 
-Tap **Add customer**. Enter name, 10-digit mobile, optional notes and optional address. Customers you add are saved with the source **Phone / Offline**. If the mobile number already exists, you are offered **Load this customer** instead.
+Tap **Add customer**. Enter name, optional account phone, optional notes and optional address. Customers you add are saved with the source **Phone / Offline**. If the mobile number already exists, you see that customer’s **name and saved addresses** and can load them instead of creating a duplicate.
 
 #### Customer details
 
-- **Place order**, **Edit** and **Delete customer** buttons. A customer with orders cannot be deleted.
-- **Address book:** up to 3 addresses. You can **Edit**, **Remove**, **Set as Default** and add **delivery instructions** to each address.
+- **Place order** (active customers), **Edit**, and for phone customers **Mark inactive** / **Reactivate** and **Delete** (delete only when there are no orders).
+- **Google-linked customers:** never delete and never mark inactive day-to-day. Their address book is **view-only** in admin — the customer manages addresses in the app. Admin can place an order only to a **saved** app address.
+- **Merge / shared phone:** if a phone/admin row and a Google row share the same mobile, merge the phone duplicate **into Google** (Google is never deleted; the phone row becomes inactive). If two Google accounts share a mobile, choose which one **keeps** the number; both stay active.
+- **Address book (phone customers):** up to 3 addresses. Edit, Remove, Set as Default, delivery instructions.
 - **Recent orders** for this customer.
-- **Edit** lets you change the name, mobile, source and notes.
+- **Edit** lets you change the name, mobile, source and notes (Google name may still come from the account).
+
+#### Go-live wipe
+
+Practice cleanup ([go-live-reset.sql](../supabase/scripts/go-live-reset.sql)) deletes **all** customers including Google rows. Also delete customer Auth users in Supabase; keep admin.
 
 ### 4.6 Communities (optional)
 
@@ -599,7 +606,7 @@ Open **Shop status** when the shop should stop taking new orders from the app.
 | Products | Inactive hides from the app. Coming soon shows dimmed, cannot be bought. Products in old orders cannot be deleted. |
 | Images | JPG, PNG, WebP or GIF, up to 5 MB. |
 | CSV import | Up to 250 products per file. |
-| Customers | Mobile number must be unique. Customers with orders cannot be deleted. |
+| Customers | Active mobiles are unique per shop. Phone customers can be marked inactive (mobile cleared for reuse). Google customers cannot be inactivated or deleted day-to-day; merge phone duplicates into Google. Go-live wipe clears everyone including Google. Customers with orders cannot be deleted. |
 | Communities | Optional. Never shown to customers. |
 | Categories | Optional. Shown to customers as a fixed chip row under search on Home, including on the search screen. |
 | Home posters | Optional, up to 8. Set under Announcements. Shown under the categories when turned on. A phone alert is sent only for posters you switch on at publish time. |

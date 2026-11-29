@@ -66,6 +66,9 @@ Add a row each time you ship. Copy the “What’s new” line into Play Console
 |------|-----|------|---------|--------------|------------|
 | Nov 2026 | Customer | Feature | 1.1.0 | 29 | Packed order status, delivery charge and free-delivery threshold in cart, favorites. Run `set-customer-app-version.sql` after uploading this build so older APKs get the in-app update prompt. |
 | Nov 2026 | Delivery | Bug fix | 1.1.0 | 8 | Bill share no longer hangs; Share bill UI; UPI QR upload timeouts and clearer errors. |
+| Nov 2026 | Admin panel | Feature | 1.3.0 | — | Customer merge into Google, shared Google phone assign, Active/Inactive filters, Google address ownership, create-order mobile+address picker, orders cross-check print, nav progress fix. Migration `20261129010000_customer_active_merge.sql`. Deploy on Vercel. |
+| Nov 2026 | Customer | Feature | 1.1.0 | 29 | Modify-order progress overlay; account location affordance; packed/delivery-charge related polish. Preview APK. |
+| Nov 2026 | Delivery | Feature | 1.1.0 | 8 | Skip payment UI when admin already collected; keep Share bill; print settings. Preview APK. |
 | Nov 2026 | Admin panel | Feature | 1.2.0 | — | Packed workflow, delivery charge settings, phone-order delivery totals, responsive prepare-invoice editor, staging env docs. Deploy on Vercel. |
 | Nov 2026 | Customer | Feature | 1.0.1 | 26 | Product share HTTPS (`EXPO_PUBLIC_SHARE_BASE_URL` → `order-app-eta-eight.vercel.app`), App Links intent filters, share sheet without requiring expo-clipboard native module. Preview APK for testers. |
 | Nov 2026 | Delivery | Feature | 1.1.0 | 6 | Light-green invoice PDF; preview APK for testers. |

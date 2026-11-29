@@ -136,11 +136,12 @@ notify pgrst, 'reload schema';
 
 ## E. Practice data cleanup (simple)
 
-1. Run [supabase/scripts/go-live-reset.sql](../supabase/scripts/go-live-reset.sql) after editing `v_business_id`.
+1. Run [supabase/scripts/go-live-reset.sql](../supabase/scripts/go-live-reset.sql) after editing `v_business_id`. This deletes **all** customers (active, inactive, and Google-linked rows), addresses, orders, and catalog for that business.
 2. **Storage:** Supabase → Storage → `product-images` → delete folder for your business id (and re-upload via import).
-3. **Auth:** delete **customer** test users; keep admin.
-4. Re-import catalog; re-add communities if used.
-5. Test phones: clear app data or reinstall APK.
+3. **Auth:** delete **customer** test users (Google and email); keep admin. Day-to-day admin **cannot** inactive Google customers — wipe + Auth delete is the clean slate.
+4. Confirm migration `20261129010000_customer_active_merge.sql` is applied on the live project (adds `customers.is_active`) if you use merge/inactive after go-live.
+5. Re-import catalog; re-add communities if used.
+6. Test phones: clear app data or reinstall APK (customer **versionCode 29+**, delivery **versionCode 8+** preview APKs).
 
 ## F. Customer sign-in (Google and email)
 

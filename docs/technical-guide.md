@@ -246,7 +246,7 @@ Moving these values into environment variables or the `businesses` table is list
 | `businesses` | One row per shop | `business_name`, `logo_url`, `banner_url` (welcome photo), `upi_qr_url`, `phone`, `email`, `address`, `description`, `communities_enabled`, `categories_enabled`, `shop_closed`, `shop_closed_message`, `announcement_active`, `announcement_image_url` |
 | `shop_banners` | Home posters | `business_id`, `image_url`, `sort_order`, `focus_y`. Customers read them only through `get_shop_banners` when announcements are on. |
 | `profiles` | One row per auth user | `id` (= `auth.users.id`), `role` (`customer` or `admin`), `business_id`, `name`, `mobile`, `email` |
-| `customers` | Shop's customer list (app and offline) | `name`, `mobile`, `mobile_key` (last 10 digits, unique per business), `source` (`app`, `whatsapp`, `walk_in`, `phone`, `other`), `notes`, `auth_user_id` |
+| `customers` | Shop's customer list (app and offline) | `name`, `mobile`, `mobile_key` (last 10 digits, unique per business while active), `source` (`app`, `whatsapp`, `walk_in`, `phone`, `other`), `notes`, `auth_user_id`, `is_active` (inactive after merge or admin mark; Google not inactivated day-to-day) |
 | `customer_addresses` | Address book, max 3 per customer | `user_id` or `customer_id`, `label` (`home`, `work`, `other`), `name`, `mobile`, `house`, `locality`, `address`, `pincode`, `city`, `instructions`, `is_default`, `community_id`, `community_name` |
 | `products` | Catalog | `name`, `description`, `ingredients`, `price`, `image_url`, `available` (false = Coming soon), `active` (false = hidden), `category_id` |
 | `product_categories` | Optional categories | `name` (unique per business), `image_url`, `active` |
@@ -531,7 +531,7 @@ Browser -> proxy.ts           refreshes the Supabase session cookie;
 | Orders | `orders/`, `orders/[id]`, `orders/new`, `customers/[id]/orders/new` | `OrdersBoard`, `OrderWorkflow`, `OrderStepper`, `OrderPaymentForm`, `AdminOrderForm` | `orders.ts`, `order-actions.ts` |
 | Products | `products/`, `products/new`, `products/[id]` | `ProductsBoard`, `ProductForm`, `ProductImport`, `ProductCatalogMenu`, `AvailabilityToggle` | `products.ts`, `product-actions.ts`, `storage.ts` |
 | Categories | `products/categories` | `CategoriesBoard`, `CategoryForm` | `categories.ts`, `category-actions.ts` |
-| Customers | `customers/...` | `CustomersBoard`, `CustomerForm`, `CustomerAddressBook` | `customers.ts`, `customer-actions.ts` |
+| Customers | `customers/...` | `CustomersBoard`, `CustomerForm`, `CustomerAddressBook`, `CustomerMergePanel`, `CustomerActiveToggle` | `customers.ts`, `customer-actions.ts` (`mergeIntoGoogleCustomer`, `assignSharedMobileToGoogleCustomer`, `setCustomerActive`) |
 | Communities | `customers/communities/...` | `CommunitiesBoard`, `CommunityCustomerManager` | `communities.ts`, `community-actions.ts` |
 | Reports | `reports/` | `ReportsFilters` | `reports.ts`, `report-metrics.ts` |
 | Settings | `settings/business-info` (Profile), `settings/announcements`, `settings/shop-closed`. Branding and API stay hidden. | `BusinessInfoForm`, `AnnouncementForm`, `PosterCrop`, `ShopClosedForm` | `business.ts`, `business-actions.ts` |
