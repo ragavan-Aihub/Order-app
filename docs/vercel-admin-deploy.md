@@ -42,7 +42,7 @@ After changing env vars: **Deployments → Redeploy** (env alone does not update
 | 1 | Visit origin = `https://order-app-eta-eight.vercel.app` | Done |
 | 2 | EAS **preview** (and production if used) **`EXPO_PUBLIC_SHARE_BASE_URL`** = that origin | Done |
 | 3 | Vercel **`ANDROID_APP_LINK_SHA256`** + redeploy; confirm assetlinks JSON | Done |
-| 4 | Rebuild customer **preview** APK so App Links host is baked in (`android.versionCode` **26**+) | Build after env set |
+| 4 | Rebuild customer **preview** APK so App Links host is baked in (`android.versionCode` **29+**; current Downloads build is **29**) | Done for 1.1.0 / 29 |
 
 Until Android verifies App Links, phones still get the “Opening Farm2Flavour…” jump page on `/p/{id}`. After verify + new APK, WhatsApp/`https` links can open the app on the product.
 

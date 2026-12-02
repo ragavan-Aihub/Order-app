@@ -15,7 +15,7 @@ pdf_options:
 
 <p class="subtitle">Architecture, code, database and operations for developers and technical architects.</p>
 
-<p class="meta">Version 1.3 &middot; Last updated 5 November 2026</p>
+<p class="meta">Version 1.4 &middot; Last updated 2 December 2026</p>
 
 </div>
 
@@ -246,7 +246,7 @@ Moving these values into environment variables or the `businesses` table is list
 | `businesses` | One row per shop | `business_name`, `logo_url`, `banner_url` (welcome photo), `upi_qr_url`, `phone`, `email`, `address`, `description`, `communities_enabled`, `categories_enabled`, `shop_closed`, `shop_closed_message`, `announcement_active`, `announcement_image_url` |
 | `shop_banners` | Home posters | `business_id`, `image_url`, `sort_order`, `focus_y`. Customers read them only through `get_shop_banners` when announcements are on. |
 | `profiles` | One row per auth user | `id` (= `auth.users.id`), `role` (`customer` or `admin`), `business_id`, `name`, `mobile`, `email` |
-| `customers` | Shop's customer list (app and offline) | `name`, `mobile`, `mobile_key` (last 10 digits, unique per business), `source` (`app`, `whatsapp`, `walk_in`, `phone`, `other`), `notes`, `auth_user_id` |
+| `customers` | Shop's customer list (app and offline) | `name`, `mobile`, `mobile_key` (last 10 digits, unique per business among active rows), `is_active` (phone duplicates inactivated after merge; Google stays active day to day), `source` (`app`, `whatsapp`, `walk_in`, `phone`, `other`), `notes`, `auth_user_id` |
 | `customer_addresses` | Address book, max 3 per customer | `user_id` or `customer_id`, `label` (`home`, `work`, `other`), `name`, `mobile`, `house`, `locality`, `address`, `pincode`, `city`, `instructions`, `is_default`, `community_id`, `community_name` |
 | `products` | Catalog | `name`, `description`, `ingredients`, `price`, `image_url`, `available` (false = Coming soon), `active` (false = hidden), `category_id` |
 | `product_categories` | Optional categories | `name` (unique per business), `image_url`, `active` |
@@ -265,7 +265,7 @@ Moving these values into environment variables or the `businesses` table is list
 | Column | Values and meaning |
 |---|---|
 | `order_number` | 100001 to 999999, per business. Set by trigger. |
-| `status` | `new` (shown as Placed), `confirmed`, `out_for_delivery`, `delivered`, `cancelled` |
+| `status` | `new` (shown as Placed), `confirmed`, `packed`, `out_for_delivery`, `delivered`, `cancelled` |
 | `payment_method` | `pending`, `cash`, `upi` |
 | `refund_status` | `null`, `pending`, `refunded` |
 | `cancel_reason` | Text. Customer cancels always save "Customer requested" (set on the server). |
@@ -531,7 +531,7 @@ Browser -> proxy.ts           refreshes the Supabase session cookie;
 | Orders | `orders/`, `orders/[id]`, `orders/new`, `customers/[id]/orders/new` | `OrdersBoard`, `OrderWorkflow`, `OrderStepper`, `OrderPaymentForm`, `AdminOrderForm` | `orders.ts`, `order-actions.ts` |
 | Products | `products/`, `products/new`, `products/[id]` | `ProductsBoard`, `ProductForm`, `ProductImport`, `ProductCatalogMenu`, `AvailabilityToggle` | `products.ts`, `product-actions.ts`, `storage.ts` |
 | Categories | `products/categories` | `CategoriesBoard`, `CategoryForm` | `categories.ts`, `category-actions.ts` |
-| Customers | `customers/...` | `CustomersBoard`, `CustomerForm`, `CustomerAddressBook` | `customers.ts`, `customer-actions.ts` |
+| Customers | `customers/...` | `CustomersBoard` (Active/Inactive/All), `CustomerForm`, `CustomerAddressBook`, `CustomerMergePanel`, `CustomerActiveToggle` | `customers.ts`, `customer-actions.ts` (merge / assign phone / inactive) |
 | Communities | `customers/communities/...` | `CommunitiesBoard`, `CommunityCustomerManager` | `communities.ts`, `community-actions.ts` |
 | Reports | `reports/` | `ReportsFilters` | `reports.ts`, `report-metrics.ts` |
 | Settings | `settings/business-info` (Profile), `settings/announcements`, `settings/shop-closed`. Branding and API stay hidden. | `BusinessInfoForm`, `AnnouncementForm`, `PosterCrop`, `ShopClosedForm` | `business.ts`, `business-actions.ts` |

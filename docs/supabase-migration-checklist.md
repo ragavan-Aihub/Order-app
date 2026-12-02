@@ -2,6 +2,8 @@
 
 Mark each file **done** in the Supabase SQL editor (or note date applied). Run in **strict filename order**. Source of truth: `supabase/migrations/`.
 
+**Orderhub (Farm2Flavours production):** applied through `20261129010000_customer_active_merge.sql` as of Dec 2026 (`customers.is_active` present in API schema). Use the empty checkboxes when standing up a **new** Supabase project; tick each file as you apply it there.
+
 | Done | File |
 |------|------|
 | [ ] | `20260903000000_init.sql` |
@@ -71,5 +73,24 @@ Mark each file **done** in the Supabase SQL editor (or note date applied). Run i
 | [ ] | `20261115170000_inbox_keep_latest_20.sql` |
 | [ ] | `20261115180000_customer_cancel_until_ofd.sql` |
 | [ ] | `20261115190000_customer_cancel_reason.sql` |
+| [ ] | `20261115200000_business_app_icons.sql` |
+| [ ] | `20261115210000_product_favorites.sql` |
+| [ ] | `20261115220000_inbox_order_status_not_unread.sql` |
+| [ ] | `20261116000000_admin_weight_qty_decimals.sql` |
+| [ ] | `20261116010000_admin_invoice_until_ofd.sql` |
+| [ ] | `20261116020000_invoice_required_before_ofd.sql` |
+| [ ] | `20261116030000_invoice_use_pack_and_weight_prices.sql` |
+| [ ] | `20261117010000_order_lines_use_requested_variants.sql` |
+| [ ] | `20261117020000_invoice_after_confirm_only.sql` |
+| [ ] | `20261117030000_delivery_attempts.sql` |
+| [ ] | `20261117100000_product_share_web_bucket.sql` |
+| [ ] | `20261118010000_google_customers_without_phone.sql` |
+| [ ] | `20261118020000_customer_default_address_receiver.sql` |
+| [ ] | `20261121120000_order_status_packed.sql` |
+| [ ] | `20261122140000_delivery_charge.sql` |
+| [ ] | `20261127100000_business_gstin.sql` |
+| [ ] | `20261128120000_business_print_settings.sql` |
+| [ ] | `20261128130000_admin_waive_delivery.sql` |
+| [ ] | `20261129010000_customer_active_merge.sql` |
 
 If a migration fails because objects already exist, use the file’s `if not exists` / idempotent patterns; do not skip later files that depend on schema.

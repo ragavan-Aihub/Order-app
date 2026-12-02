@@ -1,19 +1,22 @@
 -- Wipe QA / practice data for ONE business before real go-live.
--- Run in Supabase SQL editor. Edit v_business_id below.
+-- Run in Supabase SQL editor (service_role REST cannot DELETE these tables).
+-- v_business_id is set for Farm2Flavours production — change only for another shop.
 --
 -- KEEPS: businesses row (name, branding, logo, banner, upi_qr_url), admin auth user(s),
 --        admin profiles, schema/migrations, api_keys (optional delete at bottom).
 --
--- AFTER THIS SCRIPT (manual — see docs/go-live-checklist.md):
---   1. Storage: delete objects under product-images/{business_id}/ when re-importing images.
---   2. Auth: delete customer test users (Authentication → Users). Keep admin email accounts.
---   3. Remove Supabase SMS test OTP pairs; configure 2Factor.in Send SMS hook when ready.
+-- AFTER THIS SCRIPT (see docs/go-live-checklist.md §3):
+--   1. Storage: node --env-file=admin/.env supabase/scripts/go-live-clear-product-images.mjs --apply
+--   2. Auth: node --env-file=admin/.env supabase/scripts/go-live-delete-customer-auth.mjs --apply
+--   3. Remove Supabase SMS test OTP pairs if any; Phone provider stays off for this go-live.
 --   4. Re-import products (admin CSV) and re-create communities if used.
 --   5. Test phones: clear app storage or reinstall APK.
+--   6. Confirm next order number is 100001.
 
 do $$
 declare
-  v_business_id uuid := '00000000-0000-4000-8000-000000000001'; -- EXPO_PUBLIC_BUSINESS_ID
+  -- Farm2Flavours production (EXPO_PUBLIC_BUSINESS_ID). Change only for another shop.
+  v_business_id uuid := '5edd83fc-c18f-4043-a028-c777be88f30d';
 begin
   delete from public.delivery_run_orders
   where run_id in (select id from public.delivery_runs where business_id = v_business_id);
@@ -52,4 +55,9 @@ begin
 end $$;
 
 -- Optional: delete partner test keys
--- delete from public.api_keys where business_id = '00000000-0000-4000-8000-000000000001';
+-- delete from public.api_keys where business_id = '5edd83fc-c18f-4043-a028-c777be88f30d';
+
+-- After this script:
+--   node --env-file=admin/.env supabase/scripts/go-live-delete-customer-auth.mjs --apply
+--   node --env-file=admin/.env supabase/scripts/go-live-clear-product-images.mjs --apply
+--   re-import real catalog; confirm next order_number is 100001

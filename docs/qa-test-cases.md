@@ -33,7 +33,9 @@ npm run docs:qa-xlsx
 
 ### First session
 
-On **All cases**, filter **Priority** = P0. Always run customer **Google** and **email link** on **Sign-up**, **Notifications** P0 rows, and **End-to-end**. Use a **preview APK**, not a development build that asks for a Metro URL.
+On **All cases**, filter **Priority** = P0. Always run customer **Google** and **email link** on **Sign-up**, **Customers** merge phone→Google (**TC-A-020**), **Notifications** P0 rows, and **End-to-end**. Use a **preview APK** (customer versionCode **29+**, delivery **8+**), not a development build that asks for a Metro URL. **TC-A-050** is Audit log (P2), not merge.
+
+Customers / related Orders cases (Nov 2026): **TC-A-017**–**TC-A-022** (Active/Inactive filter, mark inactive, Google rules, merge, shared phone, Google addresses), **TC-A-023** (create-order mobile + address picker), **TC-A-024** (orders cross-check print).
 
 ### Module sheets
 

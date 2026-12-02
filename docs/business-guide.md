@@ -15,7 +15,7 @@ pdf_options:
 
 <p class="subtitle">How the customer app and the admin panel work, written for the business owner, staff and product managers.</p>
 
-<p class="meta">Version 1.3 &middot; Last updated 5 November 2026</p>
+<p class="meta">Version 1.4 &middot; Last updated 2 December 2026</p>
 
 </div>
 
@@ -75,7 +75,7 @@ Both parts share one online database. When a customer places an order in the app
 | Word | Meaning |
 |---|---|
 | **Order number** | A 6-digit number for each order, for example #100058. It starts at 100001 and goes up by one. |
-| **Status** | Where the order is now: Placed, Confirmed, Out for delivery, Delivered or Cancelled. |
+| **Status** | Where the order is now: Placed, Confirmed, Packed, Out for delivery, Delivered or Cancelled. |
 | **Open order** | An order that is still **Placed** or **Confirmed**. Customers can modify open orders. They can cancel while the order is Placed or Confirmed. |
 | **Modify** | The customer changes an open order: adds items, removes items or changes quantities. |
 | **Modify limit** | A customer can modify one order at most 5 times. Shop edits to items do not count toward this limit. |
@@ -487,18 +487,21 @@ Rules: up to 250 products per file. The image file must be on the same computer 
 
 - Shows app sign-ups and customers you added.
 - **Search** by name, phone or address.
+- Under search, filter **Active**, **Inactive**, or **All**. Inactive phone customers are hidden from Active until you reactivate them.
 - Columns: customer, source, default address, number of saved addresses (out of 3), number of orders, last order.
 
 #### Adding a customer
 
-Tap **Add customer**. Enter name, 10-digit mobile, optional notes and optional address. Customers you add are saved with the source **Phone / Offline**. If the mobile number already exists, you are offered **Load this customer** instead.
+Tap **Add customer**. Enter name, 10-digit mobile, optional notes and optional address. Customers you add are saved with the source **Phone / Offline**. If the mobile number already exists, you are offered **Load this customer** (with name and addresses to pick when they have addresses).
 
 #### Customer details
 
-- **Place order**, **Edit** and **Delete customer** buttons. A customer with orders cannot be deleted.
-- **Address book:** up to 3 addresses. You can **Edit**, **Remove**, **Set as Default** and add **delivery instructions** to each address.
+- **Place order**, **Edit** and **Delete customer** buttons. A customer with orders cannot be deleted. Google-linked customers cannot be deleted day to day.
+- **Active / inactive (phone customers only):** you can mark a phone/admin customer **Inactive** so they leave the Active list and cannot receive a new Place order from admin until reactivated. **Google-linked customers cannot be marked inactive** — they are removed only at go-live data wipe, not in daily use.
+- **Merge / shared phone:** when a phone customer and a Google customer share the same 10-digit mobile, use **Merge into Google** so orders and addresses move to the Google row and the phone row becomes Inactive. If **two Google** accounts share a mobile, assign which Google keeps the number; both stay active (orders are not merged).
+- **Address book:** up to 3 addresses for phone/admin customers (edit, remove, default, delivery instructions). For **Google** customers, saved app addresses are **view-only**; Place order must use a saved address.
 - **Recent orders** for this customer.
-- **Edit** lets you change the name, mobile, source and notes.
+- **Edit** lets you change the name, mobile, source and notes (Google address book stays view-only).
 
 ### 4.6 Communities (optional)
 
@@ -591,15 +594,16 @@ Open **Shop status** when the shop should stop taking new orders from the app.
 | Open order | Placed or Confirmed. |
 | One open order per address | A customer cannot place a second order to the same address while the first is still open. |
 | Modify | Only open orders. At most 5 modifications per order. |
-| Customer cancel | Only while Placed. At most 3 customer cancellations in 24 hours. Reason always saved as "Customer requested". |
+| Customer cancel | While Placed or Confirmed (until Out for delivery). At most 3 customer cancellations in 24 hours. A cancel reason is required. |
 | Shop cancel | Allowed from Placed, Confirmed or Out for delivery, with no daily limit. A reason is required. |
-| Status steps | Placed, then Confirmed, then Out for delivery, then Delivered. Mistakes can be fixed with "Fix a status mistake". |
+| Status steps | Placed → Confirmed → Packed (optional) → Out for delivery → Delivered. Mistakes can be fixed with "Fix a status mistake". |
+| Customers (active / merge) | Phone customers can be Active or Inactive. Google customers stay active day to day. Merge phone→Google when mobiles match; shared Google mobiles assign the number only. |
 | Delivered and unpaid | Shows as Outstanding until payment is recorded. |
 | Paid and cancelled | Becomes Refund pending. Mark refunded after returning the money. |
 | Products | Inactive hides from the app. Coming soon shows dimmed, cannot be bought. Products in old orders cannot be deleted. |
 | Images | JPG, PNG, WebP or GIF, up to 5 MB. |
 | CSV import | Up to 250 products per file. |
-| Customers | Mobile number must be unique. Customers with orders cannot be deleted. |
+| Customers | Active mobile must be unique per shop. Customers with orders cannot be deleted. Google customers are not day-to-day inactivated or deleted. |
 | Communities | Optional. Never shown to customers. |
 | Categories | Optional. Shown to customers as a fixed chip row under search on Home, including on the search screen. |
 | Home posters | Optional, up to 8. Set under Announcements. Shown under the categories when turned on. A phone alert is sent only for posters you switch on at publish time. |

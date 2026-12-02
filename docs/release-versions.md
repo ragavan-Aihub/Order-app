@@ -19,7 +19,7 @@ Rules:
 
 ## Admin panel (website only)
 
-One number, in `admin/config/admin-version.ts` (also `admin/package.json`). Staff see **Version 1.1.0** on the sign-in page and at the bottom of the menu. There is no Play Store version code and no update popup. After you deploy on Vercel, a browser refresh shows the new version.
+One number, in `admin/config/admin-version.ts` (also `admin/package.json`). Staff see **Version 1.2.0** on the sign-in page and at the bottom of the menu. There is no Play Store version code and no update popup. After you deploy on Vercel, a browser refresh shows the new version.
 
 | Kind | Example |
 |------|---------|
@@ -66,7 +66,8 @@ Add a row each time you ship. Copy the “What’s new” line into Play Console
 |------|-----|------|---------|--------------|------------|
 | Nov 2026 | Customer | Feature | 1.1.0 | 29 | Packed order status, delivery charge and free-delivery threshold in cart, favorites. Run `set-customer-app-version.sql` after uploading this build so older APKs get the in-app update prompt. |
 | Nov 2026 | Delivery | Bug fix | 1.1.0 | 8 | Bill share no longer hangs; Share bill UI; UPI QR upload timeouts and clearer errors. |
-| Nov 2026 | Admin panel | Feature | 1.2.0 | — | Packed workflow, delivery charge settings, phone-order delivery totals, responsive prepare-invoice editor, staging env docs. Deploy on Vercel. |
+| Dec 2026 | Docs / ops | — | — | — | Go-live checklist current (Vercel + APKs 29/8 + merge migration done; P0/wipe operator-owned). Cutover helpers `go-live-*.mjs`. MCP deferred to Phase 2 / demand. |
+| Nov 2026 | Admin panel | Feature | 1.2.0 | — | Packed workflow, delivery charge, customer merge/inactive (`is_active`), print cross-check, delivery already-paid / Share bill. Deploy on Vercel. |
 | Nov 2026 | Customer | Feature | 1.0.1 | 26 | Product share HTTPS (`EXPO_PUBLIC_SHARE_BASE_URL` → `order-app-eta-eight.vercel.app`), App Links intent filters, share sheet without requiring expo-clipboard native module. Preview APK for testers. |
 | Nov 2026 | Delivery | Feature | 1.1.0 | 6 | Light-green invoice PDF; preview APK for testers. |
 | — | Customer | — | 1.0.0 | 23 | Older build (not Play production). |
