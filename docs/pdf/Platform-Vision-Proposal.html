@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Next-Level Order Platform — Vision, Market & Project Proposal</title>
+  <style>
+    body { max-width: 820px; margin: 24px auto; padding: 0 16px 48px; }
+    html {
+  font-size: 11pt;
+}
+
+body {
+  font-family: -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  color: #1f2937;
+  line-height: 1.55;
+}
+
+.markdown-body {
+  max-width: none;
+  padding: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: #14532d;
+  line-height: 1.25;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+
+h2 {
+  border-bottom: 2px solid #16a34a;
+  padding-bottom: 6px;
+  margin-top: 1.6em;
+  font-size: 1.6em;
+}
+
+/* Start major sections on a new page, but not the table-of-contents block. */
+h2[id^="1-"],
+h2[id^="2-"],
+h2[id^="3-"],
+h2[id^="4-"],
+h2[id^="5-"],
+h2[id^="6-"],
+h2[id^="7-"],
+h2[id^="8-"],
+h2[id^="9-"],
+h2[id^="10-"],
+h2[id^="11-"],
+h2[id^="12-"],
+h2[id^="13-"],
+h2[id^="14-"],
+h2[id^="15-"] {
+  page-break-before: always;
+  break-before: page;
+  margin-top: 0;
+}
+
+h3 {
+  font-size: 1.2em;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1.05em;
+  margin-top: 1.2em;
+}
+
+.cover {
+  text-align: center;
+  padding-top: 220px;
+}
+
+.cover h1 {
+  font-size: 2.4em;
+  border: none;
+  color: #14532d;
+}
+
+.cover .subtitle {
+  font-size: 1.15em;
+  color: #374151;
+  max-width: 480px;
+  margin: 16px auto;
+}
+
+.cover .meta {
+  color: #6b7280;
+  margin-top: 40px;
+}
+
+a {
+  color: #15803d;
+  text-decoration: none;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 18px;
+  font-size: 0.92em;
+  page-break-inside: auto;
+}
+
+tr {
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+thead {
+  display: table-header-group;
+}
+
+th,
+td {
+  border: 1px solid #d1d5db;
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: #f0fdf4;
+  color: #14532d;
+  font-weight: 600;
+}
+
+tr:nth-child(even) td {
+  background: #fafafa;
+}
+
+code {
+  font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: #f3f4f6;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+pre {
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 0.8em;
+  line-height: 1.4;
+  overflow: hidden;
+  white-space: pre;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+pre code {
+  background: none;
+  padding: 0;
+  font-size: 1em;
+}
+
+ul,
+ol {
+  padding-left: 1.4em;
+}
+
+li {
+  margin: 2px 0;
+}
+
+.page-break {
+  page-break-after: always;
+  break-after: page;
+}
+
+    @media print { body { max-width: none; margin: 0; } }
+  </style>
+</head>
+<body class="markdown-body"><div class="cover">
+
+<h1>Next-Level Order Platform</h1>
+<p class="subtitle">Vision, market size, opportunity and full project proposal for an AI-powered, fully owned B2B ordering SaaS — for approval before any new project starts.</p>
+
+<p class="meta">Version 1.0 &middot; 29 November 2026 (Asia/Calcutta)<br/>Status: <strong>Proposal only — do not start development until approved</strong><br/>Existing Order-app / Farm2Flavour: <strong>untouched</strong></p>
+
+</div>
+
+<h2>Contents</h2>
+<ol>
+<li><a href="#1-purpose-of-this-document">Purpose of this document</a></li>
+<li><a href="#2-executive-summary">Executive summary</a></li>
+<li><a href="#3-market-size">Market size</a></li>
+<li><a href="#4-market-opportunity-and-competition">Market opportunity and competition</a></li>
+<li><a href="#5-go--no-go-gate">Go / no-go gate</a></li>
+<li><a href="#6-project-overview">Project overview</a></li>
+<li><a href="#7-what-exists-today-order-app">What exists today (Order-app)</a></li>
+<li><a href="#8-target-product-and-tenant-journey">Target product and tenant journey</a></li>
+<li><a href="#9-ai-powered-capabilities">AI-powered capabilities</a></li>
+<li><a href="#10-owned-backend-and-technology">Owned backend and technology</a></li>
+<li><a href="#11-what-ai-can-build-vs-what-you-own">What AI can build vs what you own</a></li>
+<li><a href="#12-working-model-you-and-ai">Working model (you and AI)</a></li>
+<li><a href="#13-delivery-cycles-slow-but-progressing">Delivery cycles (slow but progressing)</a></li>
+<li><a href="#14-commercial-model">Commercial model</a></li>
+<li><a href="#15-risks-and-non-goals">Risks and non-goals</a></li>
+<li><a href="#16-approval-checklist">Approval checklist</a></li>
+<li><a href="#17-sources">Sources</a></li>
+</ol>
+<h2>1. Purpose of this document</h2>
+<p>This PDF is the <strong>complete proposal</strong> for a new platform project. It is written so you can:</p>
+<ul>
+<li>See <strong>market size</strong> and whether opportunity exists</li>
+<li>Understand <strong>full project details</strong> (product, AI, owned backend, cadence)</li>
+<li>Decide <strong>approve / change / drop</strong> before any greenfield code starts</li>
+</ul>
+<p><strong>Nothing in this proposal starts a new repository or changes production Order-app.</strong> After written approval, development begins in a <strong>separate</strong> project.</p>
+<h2>2. Executive summary</h2>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Decision in this proposal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Buyer</td>
+<td>Many shops directly (B2B SaaS), not one private customer</td>
+</tr>
+<tr>
+<td>Beachhead</td>
+<td>India — specialty single-brand <strong>home delivery</strong> (farm foods, sweets, spices, niche grocery / home products)</td>
+</tr>
+<tr>
+<td>Differentiation</td>
+<td>Ops depth + <strong>AI catalog &amp; insights</strong>, not a ₹199 storefront clone</td>
+</tr>
+<tr>
+<td>Backend</td>
+<td><strong>Fully owned</strong> (Postgres, auth, storage, API) — no Supabase in the new product</td>
+</tr>
+<tr>
+<td>Existing Order-app</td>
+<td>Remains as-is (reference + current live product); <strong>not rewritten in place</strong></td>
+</tr>
+<tr>
+<td>Your role</td>
+<td>Testing, suggestions, ideas, interviews</td>
+</tr>
+<tr>
+<td>AI role</td>
+<td>Market checks, idea validation, architecture, development, docs</td>
+</tr>
+<tr>
+<td>Cadence</td>
+<td>Slow cycles with a demo each cycle; no big-bang rush</td>
+</tr>
+<tr>
+<td>Commercial</td>
+<td>Flat monthly fee, <strong>0% commission</strong> on shop orders; target ₹999–₹1,999/month</td>
+</tr>
+</tbody></table>
+<p><strong>Market verdict:</strong> Large adjacent markets exist, but the <strong>generic</strong> “online store for every shop” layer is crowded. Opportunity is <strong>conditional</strong> on a specialty home-delivery wedge plus AI that removes catalog and reporting friction. If shops will not pay for that, <strong>drop</strong> and pursue a better idea.</p>
+<h2>3. Market size</h2>
+<p>Figures below are published market estimates. They describe <strong>categories we sit near</strong>, not guaranteed revenue for this product. Currency as published (mostly USD).</p>
+<h3>3.1 Software markets (closest to what we sell)</h3>
+<table>
+<thead>
+<tr>
+<th>Market</th>
+<th>2025</th>
+<th>Outlook</th>
+<th>Growth</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>India restaurant management software</td>
+<td><strong>USD 303.6M</strong></td>
+<td><strong>USD 1,580M by 2033</strong></td>
+<td>CAGR <strong>23.2%</strong> (2026–2033)</td>
+<td>Cloud ~<strong>60%</strong> of 2025 revenue; cloud also fastest-growing</td>
+</tr>
+<tr>
+<td>Global restaurant management software</td>
+<td><strong>USD 6.6B</strong></td>
+<td><strong>USD 24.1B by 2033</strong></td>
+<td>CAGR <strong>18.0%</strong></td>
+<td>India called out as fast-growing APAC market</td>
+</tr>
+<tr>
+<td>India POS software</td>
+<td>—</td>
+<td><strong>USD 1,711M by 2033</strong></td>
+<td>CAGR <strong>14.4%</strong></td>
+<td>Adjacent (billing/counter); not our launch focus</td>
+</tr>
+<tr>
+<td>Global grocery delivery <strong>software</strong></td>
+<td><strong>USD 5.64B</strong></td>
+<td><strong>USD 6.79B in 2026</strong></td>
+<td>CAGR <strong>20.3%</strong></td>
+<td>Ordering, inventory, delivery tooling</td>
+</tr>
+<tr>
+<td>India SMB spend on <strong>vertical</strong> software</td>
+<td><strong>~USD 1.5B</strong></td>
+<td><strong>~USD 13.4B by 2035</strong></td>
+<td>CAGR ~<strong>24%</strong></td>
+<td>SaaSBoomi / 1Lattice; AI-led SMB adoption cited as a driver</td>
+</tr>
+</tbody></table>
+<h3>3.2 Demand markets (why shops need owned ordering)</h3>
+<table>
+<thead>
+<tr>
+<th>Market</th>
+<th>Size</th>
+<th>Outlook</th>
+<th>Meaning for us</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>India online grocery GMV</td>
+<td><strong>USD 12.2B (2025)</strong></td>
+<td><strong>USD 103.7B by 2031</strong> (CAGR ~<strong>43%</strong>)</td>
+<td>Huge consumer demand; aggregators dominate; brands want own channel</td>
+</tr>
+<tr>
+<td>Global on-premise ordering platforms</td>
+<td><strong>USD 3.42B (2024)</strong></td>
+<td><strong>USD 9.27B by 2033</strong> (CAGR <strong>11.7%</strong>)</td>
+<td>Shows long-term room for owned/on-prem style control; cloud still wins for SMBs first</td>
+</tr>
+</tbody></table>
+<h3>3.3 Serviceable and obtainable view (honest)</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Definition</th>
+<th>Rough view</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>TAM</strong></td>
+<td>India restaurant/shop management + grocery delivery software spend</td>
+<td>Hundreds of millions USD and growing</td>
+</tr>
+<tr>
+<td><strong>SAM</strong></td>
+<td>Single-brand home-delivery shops needing owned ordering (not full POS, not multi-vendor marketplace)</td>
+<td>Smaller slice of the India vertical SMB software pool</td>
+</tr>
+<tr>
+<td><strong>SOM (near-term)</strong></td>
+<td>Specialty brands paying ₹999–₹1,999/mo for AI + ops SaaS</td>
+<td>Example: <strong>500 shops × ₹1,499 ≈ ₹90L ARR</strong> — meaningful business, not “billions”</td>
+</tr>
+</tbody></table>
+<p><strong>Bottom line on size:</strong> The category is <strong>large and growing</strong>. Size alone does <strong>not</strong> guarantee success; competition and wedge matter more (next section).</p>
+<h2>4. Market opportunity and competition</h2>
+<h3>4.1 Why opportunity exists</h3>
+<ol>
+<li>Aggregators take <strong>20–30%</strong> commission; shops want a <strong>flat-fee owned channel</strong>.</li>
+<li>Specialty home-delivery brands (farm products, sweets, spices) still run on <strong>phone / WhatsApp / spreadsheets</strong>.</li>
+<li>Catalog setup is painful — <strong>AI draft → human approve</strong> is a clear time saver.</li>
+<li>Owners want plain-language answers on performance — <strong>Ask AI</strong> on their own data.</li>
+<li>India SMB vertical software is expanding quickly; <strong>AI-led</strong> tools are explicitly called out in industry reports.</li>
+</ol>
+<h3>4.2 Competitor clusters (crowded generic layer)</h3>
+<table>
+<thead>
+<tr>
+<th>Cluster</th>
+<th>Examples</th>
+<th>Typical price</th>
+<th>Gap vs our proposal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Thin storefront SaaS</td>
+<td>Softpage, SitesPlaced, GoPozz, Dukaan</td>
+<td>₹0–₹999/mo; some take % of orders</td>
+<td>Weak ops depth; not specialty home-delivery focused</td>
+</tr>
+<tr>
+<td>Kirana + delivery bundles</td>
+<td>FlexiCommerce, GrocMate</td>
+<td>~₹799–₹999/mo</td>
+<td>Strong for kirana; less AI catalog / AI business coach</td>
+</tr>
+<tr>
+<td>White-label / franchise OS</td>
+<td>Pesito, Lokaly, Comixo, iMart</td>
+<td>Higher / enterprise</td>
+<td>Often multi-vendor or heavy; not simple specialty SaaS</td>
+</tr>
+<tr>
+<td>Restaurant stacks</td>
+<td>DotPe, Petpooja, Thrive, Ordizy</td>
+<td>Opaque or % fees</td>
+<td>POS/QR dine-in centre of gravity</td>
+</tr>
+</tbody></table>
+<p><strong>Verdict:</strong> Do <strong>not</strong> launch as “another Dukaan.” Compete on <strong>specialty home-delivery operations + AI catalog + AI insights + zero commission + owned stack</strong>.</p>
+<h3>4.3 Opportunity scorecard</h3>
+<table>
+<thead>
+<tr>
+<th>Factor</th>
+<th>Score</th>
+<th>Comment</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Category growth</td>
+<td>Strong</td>
+<td>18–24%+ software CAGRs; grocery GMV exploding</td>
+</tr>
+<tr>
+<td>Generic store builder</td>
+<td>Weak / crowded</td>
+<td>Price war</td>
+</tr>
+<tr>
+<td>Specialty + AI + ops</td>
+<td>Moderate–strong</td>
+<td>Conditional on interviews and paid pilots</td>
+</tr>
+<tr>
+<td>On-prem day one for SMBs</td>
+<td>Weak</td>
+<td>Prefer cloud first; on-prem later</td>
+</tr>
+</tbody></table>
+<h2>5. Go / no-go gate</h2>
+<p>Run <strong>before</strong> heavy development spend (can overlap lightly with Cycle 0 docs only).</p>
+<h3>5.1 Validation steps</h3>
+<ol>
+<li>One-sentence niche (city + specialty type).</li>
+<li><strong>15</strong> conversations with shop owners who already deliver somehow.</li>
+<li>Local competitor list with visible pricing.</li>
+<li>Willingness to pay: at least <strong>5</strong> verbal yes at ≥₹999/mo, or <strong>2</strong> paid pilots.</li>
+</ol>
+<h3>5.2 Kill criteria (auto-drop)</h3>
+<ul>
+<li>Fewer than 5 serious “I would pay” in 15 interviews, <strong>or</strong></li>
+<li>Shops only want Instagram / WhatsApp catalogue with no admin ops, <strong>or</strong></li>
+<li>They already use a peer tool and see <strong>no</strong> gap AI would close.</li>
+</ul>
+<p>If kill criteria hit: <strong>stop</strong>. Do not build owned backend “for ownership.” Document why and pick a better idea.</p>
+<h3>5.3 Recommendation today</h3>
+<p><strong>Conditional GO</strong> on the specialty home-delivery + AI wedge. <strong>FULL GO</strong> only after the gate above. This PDF seeks approval of the <strong>plan and greenfield approach</strong>, not a blank cheque to skip validation.</p>
+<h2>6. Project overview</h2>
+<h3>6.1 Project name (working)</h3>
+<p><strong>Next-Level Order Platform</strong> (final brand name TBD at approval).</p>
+<h3>6.2 Goal</h3>
+<p>A multi-tenant B2B SaaS where a business owner — <strong>without hiring a developer</strong> — can:</p>
+<ol>
+<li>Sign up with company name  </li>
+<li>Pick a vertical  </li>
+<li>Get a shop website / ordering surface  </li>
+<li>Build catalog largely with AI (preview &amp; approve)  </li>
+<li>Take home-delivery orders and run delivery ops  </li>
+<li>Ask AI about business performance  </li>
+<li>Pay a flat platform subscription</li>
+</ol>
+<p>All of this runs on <strong>infrastructure you own</strong>, with a later path to on-premise for buyers who need it.</p>
+<h3>6.3 Explicit separation from Order-app</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Current Order-app (Farm2Flavour)</th>
+<th>New platform project</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Repo</td>
+<td>This repository — <strong>frozen for platform work</strong></td>
+<td><strong>New</strong> repository after approval</td>
+</tr>
+<tr>
+<td>Tenancy</td>
+<td>One shop per deployment</td>
+<td>Many shops, one cloud</td>
+</tr>
+<tr>
+<td>Backend</td>
+<td>Supabase</td>
+<td>Owned Postgres + API + auth + storage</td>
+</tr>
+<tr>
+<td>AI catalog / Ask AI</td>
+<td>Not productised</td>
+<td>Core differentiator</td>
+</tr>
+<tr>
+<td>Risk to live shop</td>
+<td>None — we do not rewrite it for this vision</td>
+<td>Isolated experiments</td>
+</tr>
+</tbody></table>
+<p>Product <strong>rules</strong> (order statuses, COD/UPI, modify limits) may be <strong>reimplemented</strong> as a checklist from the Business Guide. Runtimes stay separate.</p>
+<h2>7. What exists today (Order-app)</h2>
+<p>Useful as <strong>reference</strong>, not as the multi-tenant product.</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Today</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Clients</td>
+<td>Customer Android (Expo), Admin (Next.js), optional Delivery (Expo)</td>
+</tr>
+<tr>
+<td>Backend</td>
+<td>Supabase Auth + Postgres RLS/RPCs + Storage + Edge Functions</td>
+</tr>
+<tr>
+<td>Multi-business schema</td>
+<td><code>business_id</code> exists; apps pin one <code>BUSINESS_ID</code></td>
+</tr>
+<tr>
+<td>Billing</td>
+<td>None for the platform</td>
+</tr>
+<tr>
+<td>Self-serve signup</td>
+<td>None (manual SQL / env / EAS)</td>
+</tr>
+<tr>
+<td>Strengths to carry forward</td>
+<td>Order lifecycle, COD/UPI at door, delivery app patterns, communities, selling units, Partner API ideas</td>
+</tr>
+</tbody></table>
+<h2>8. Target product and tenant journey</h2>
+<pre><code>Signup → Company profile → Vertical pack → Shop site (slug/subdomain)
+      → AI catalog (approve) → Trial live orders → Subscribe (Razorpay)
+      → Staff + delivery tools → Ask AI reports
+</code></pre>
+<h3>8.1 Surfaces</h3>
+<table>
+<thead>
+<tr>
+<th>Surface</th>
+<th>Who</th>
+<th>Early form</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Marketing / signup</td>
+<td>New shops</td>
+<td>Web</td>
+</tr>
+<tr>
+<td>Shop admin</td>
+<td>Owner / staff</td>
+<td>Web</td>
+</tr>
+<tr>
+<td>Customer ordering</td>
+<td>End customers</td>
+<td><strong>PWA / responsive web first</strong> (Play Store later)</td>
+</tr>
+<tr>
+<td>Delivery</td>
+<td>Staff</td>
+<td>Web/PWA first, native later</td>
+</tr>
+<tr>
+<td>Platform billing</td>
+<td>Owner</td>
+<td>In admin</td>
+</tr>
+</tbody></table>
+<h3>8.2 Vertical at launch</h3>
+<p>Only one pack: <strong>Specialty home delivery (India)</strong> — kg/liter/pack, COD/UPI, delivery statuses. More verticals only after this one wins.</p>
+<h2>9. AI-powered capabilities</h2>
+<h3>9.1 AI item creation (flagship)</h3>
+<p><strong>User types item name only.</strong> System drafts:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>AI behaviour</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Category</td>
+<td>Select existing or <strong>create new</strong> category</td>
+</tr>
+<tr>
+<td>Description</td>
+<td>Short customer-facing copy</td>
+</tr>
+<tr>
+<td>Package / selling unit</td>
+<td>e.g. 500 g, 1 kg, pack, liter</td>
+</tr>
+<tr>
+<td>Image</td>
+<td>Generated or sourced draft image</td>
+</tr>
+<tr>
+<td>Optional extras</td>
+<td>Tags, allergens hint, reorder hints (later)</td>
+</tr>
+</tbody></table>
+<p><strong>Hard rule:</strong> nothing goes live until the owner <strong>previews and approves</strong> (edit allowed). No silent auto-publish.</p>
+<h3>9.2 Ask AI — reports and coaching</h3>
+<p>Owner asks natural questions, for example:</p>
+<ul>
+<li>“Which products sell best this month?”</li>
+<li>“Why are cancellations high?”</li>
+<li>“What should I improve next week?”</li>
+</ul>
+<p>AI answers with:</p>
+<ul>
+<li><strong>Strengths</strong> grounded in that shop’s data  </li>
+<li><strong>Improvements</strong> with a short plan  </li>
+<li><strong>Numbers only from database aggregates</strong>, with visible source (query / metric), to reduce hallucination</li>
+</ul>
+<h3>9.3 Future AI (not Cycle 1)</h3>
+<ul>
+<li>Voice reorder for customers  </li>
+<li>Delivery route suggestions  </li>
+<li>WhatsApp order parsing  </li>
+<li>Auto poster / announcement copy</li>
+</ul>
+<h2>10. Owned backend and technology</h2>
+<h3>10.1 Principles</h3>
+<ul>
+<li>No Supabase (or equivalent BaaS lock-in) in the new product  </li>
+<li>Every table keyed by <code>business_id</code>  </li>
+<li>API is the only way apps talk to data (not direct DB from clients)  </li>
+<li>Secrets (AI keys, Razorpay) stay server-side  </li>
+<li>Docker Compose for local and later on-prem packaging</li>
+</ul>
+<h3>10.2 Proposed stack</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>API</td>
+<td>Node.js + TypeScript (Fastify or Nest)</td>
+<td>One language with web; AI-agent friendly</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>Postgres (you host / manage)</td>
+<td>Proven; portable to on-prem</td>
+</tr>
+<tr>
+<td>Auth</td>
+<td>Own email/password + Google OAuth</td>
+<td>No Supabase Auth</td>
+</tr>
+<tr>
+<td>Files</td>
+<td>S3-compatible (MinIO local; R2/S3 prod)</td>
+<td>Portable</td>
+</tr>
+<tr>
+<td>Admin + site</td>
+<td>Next.js</td>
+<td>Fits current team skills</td>
+</tr>
+<tr>
+<td>Customer / delivery</td>
+<td>Expo later; <strong>PWA first</strong></td>
+<td>Faster iteration, less store friction</td>
+</tr>
+<tr>
+<td>AI workers</td>
+<td>Server jobs + structured tool calls</td>
+<td>Safe tenant scoping</td>
+</tr>
+<tr>
+<td>Platform billing</td>
+<td>Razorpay Subscriptions</td>
+<td>India-native</td>
+</tr>
+</tbody></table>
+<h3>10.3 On-premise</h3>
+<p><strong>Not day one.</strong> After cloud product-market fit: single-node Docker installer + license key. Most India SMBs want cloud first.</p>
+<h2>11. What AI can build vs what you own</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Possible with AI + your testing</th>
+<th>Needs you (or specialists)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>UI, API, schema, AI features, tests, docs</td>
+<td>High</td>
+<td>Approve UX and rules</td>
+</tr>
+<tr>
+<td>Competitor / idea validation research</td>
+<td>High</td>
+<td>Real shop interviews</td>
+</tr>
+<tr>
+<td>Cloud deploy scripts</td>
+<td>Medium–high</td>
+<td>Accounts, domains, KYC</td>
+</tr>
+<tr>
+<td>Razorpay live billing</td>
+<td>Medium</td>
+<td>Merchant account, disputes</td>
+</tr>
+<tr>
+<td>Play Store multi-brand apps</td>
+<td>Medium–low early</td>
+<td>Prefer PWA first</td>
+</tr>
+<tr>
+<td>Legal (privacy, terms, GST claims)</td>
+<td>Low for AI alone</td>
+<td>Human review</td>
+</tr>
+<tr>
+<td>Sales and support</td>
+<td>Not AI-owned</td>
+<td>You / partners</td>
+</tr>
+</tbody></table>
+<p><strong>Honest limit:</strong> AI can build most of the software. It cannot replace <strong>discovery, trust, and money</strong>.</p>
+<h2>12. Working model (you and AI)</h2>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Owns</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>You</strong></td>
+<td>Testing every demo, suggestions, ideas, niche interviews, “would a shop owner get this?”, approve/kill gates</td>
+</tr>
+<tr>
+<td><strong>AI agents</strong></td>
+<td>Market scans, idea validation write-ups, architecture, coding, automated tests, documentation, PR hygiene</td>
+</tr>
+<tr>
+<td><strong>Shared</strong></td>
+<td>Cycle exit decision: continue / pivot / stop</td>
+</tr>
+</tbody></table>
+<p>Communication pattern per cycle:</p>
+<ol>
+<li>AI delivers a clickable demo + short note  </li>
+<li>You test and reply with bugs / ideas  </li>
+<li>AI fixes and only then advances the next cycle</li>
+</ol>
+<h2>13. Delivery cycles (slow but progressing)</h2>
+<p>No new project code until this proposal is approved. After approval:</p>
+<table>
+<thead>
+<tr>
+<th>Cycle</th>
+<th>Outcome you can test</th>
+<th>Gate to next</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>0</strong></td>
+<td>Charter docs in new repo (market, AI specs, ADR)</td>
+<td>You accept charter</td>
+</tr>
+<tr>
+<td><strong>1</strong></td>
+<td>Docker owned stack: signup → empty admin (no Supabase)</td>
+<td>You can create a fake shop</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td>AI item draft → preview → approve</td>
+<td>20 real product names rated usable</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td>Thin orders + customer PWA + admin status/COD-UPI</td>
+<td>Happy-path order works</td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td>Trial, Razorpay plan, vertical defaults, shop slug site</td>
+<td>Non-developer signup path acceptable</td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td>Ask AI reports (strengths / improvements)</td>
+<td>Answers cite real metrics</td>
+</tr>
+<tr>
+<td><strong>Later</strong></td>
+<td>Delivery staff tools, communities, on-prem installer, more verticals</td>
+<td>Demand-driven</td>
+</tr>
+</tbody></table>
+<p><strong>Progress rule:</strong> every cycle ends with something you can click. No multi-month silent architecture.</p>
+<h2>14. Commercial model</h2>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Proposal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pricing posture</td>
+<td>Flat SaaS, <strong>0% commission</strong> on shop sales</td>
+</tr>
+<tr>
+<td>Target list price</td>
+<td><strong>₹999–₹1,999 / month</strong> (ops + AI), not ₹199 race</td>
+</tr>
+<tr>
+<td>Trial</td>
+<td>Time-boxed free trial before card/UPI mandate</td>
+</tr>
+<tr>
+<td>Setup</td>
+<td>Self-serve; optional paid onboarding help later</td>
+</tr>
+<tr>
+<td>Shop payments</td>
+<td>COD / UPI at door first; online gateway later if demanded</td>
+</tr>
+<tr>
+<td>On-prem license</td>
+<td>Separate SKU only after cloud proof</td>
+</tr>
+</tbody></table>
+<p>Illustrative ARR (not a forecast): 100 shops × ₹1,499 ≈ <strong>₹18L ARR</strong>; 500 shops ≈ <strong>₹90L ARR</strong>.</p>
+<h2>15. Risks and non-goals</h2>
+<h3>15.1 Risks</h3>
+<table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Crowded low-price market</td>
+<td>Specialty + AI + ops; refuse ₹199 positioning</td>
+</tr>
+<tr>
+<td>Building owned stack too early</td>
+<td>Cycles 1–2 thin; validate AI catalog value fast</td>
+</tr>
+<tr>
+<td>AI bad catalog / wrong advice</td>
+<td>Always approve; cite DB for numbers</td>
+</tr>
+<tr>
+<td>Support burden</td>
+<td>Templates + self-serve; cap hand-holding</td>
+</tr>
+<tr>
+<td>Distraction rewriting Order-app</td>
+<td>Separate repo; freeze platform work on old repo</td>
+</tr>
+</tbody></table>
+<h3>15.2 Non-goals (first 1–2 years of the new project)</h3>
+<ul>
+<li>Multi-vendor city marketplace (Swiggy clone)  </li>
+<li>Full restaurant POS / KDS as the core  </li>
+<li>Day-one on-premise for every SMB  </li>
+<li>Competing as cheapest storefront  </li>
+<li>Many verticals before one wins  </li>
+<li>Changing Farm2Flavour production to “become the platform”</li>
+</ul>
+<h2>16. Approval checklist</h2>
+<p>Use this page to record your decision.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Your answer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>I have read market size (§3) and opportunity (§4)</td>
+<td>Yes / No</td>
+</tr>
+<tr>
+<td>I accept Conditional GO + Phase 0 interviews (§5)</td>
+<td>Yes / No</td>
+</tr>
+<tr>
+<td>I approve greenfield separate project (no Order-app rewrite) (§6)</td>
+<td>Yes / No</td>
+</tr>
+<tr>
+<td>I approve AI catalog + Ask AI as core differentiators (§9)</td>
+<td>Yes / No</td>
+</tr>
+<tr>
+<td>I approve owned backend stack direction (§10)</td>
+<td>Yes / No</td>
+</tr>
+<tr>
+<td>I accept roles: I test/suggest; AI builds/validates (§12)</td>
+<td>Yes / No</td>
+</tr>
+<tr>
+<td>Beachhead city + specialty niche (one sentence)</td>
+<td>_______________________________</td>
+</tr>
+<tr>
+<td><strong>Decision</strong></td>
+<td><strong>APPROVE plan</strong> / <strong>REVISE</strong> / <strong>DROP</strong></td>
+</tr>
+<tr>
+<td>Date</td>
+<td>_______________________________</td>
+</tr>
+<tr>
+<td>Name</td>
+<td>_______________________________</td>
+</tr>
+</tbody></table>
+<p><strong>Until APPROVE plan is written, do not start the new project.</strong></p>
+<h2>17. Sources</h2>
+<p>Market figures cited for planning (verify before investor use; vendors update reports):</p>
+<ol>
+<li>Grand View Research — India Restaurant Management Software Market Outlook (USD 303.6M in 2025; USD 1,580M by 2033; CAGR 23.2%; cloud ~60.41% in 2025).  </li>
+<li>Grand View Research — Global Restaurant Management Software (USD 6.6B in 2025; USD 24.1B by 2033; CAGR 18%).  </li>
+<li>Grand View Research — India Point-of-Sale Software Outlook (USD 1,711.2M by 2033; CAGR 14.4%).  </li>
+<li>Ken Research — India Online Grocery Market (USD 12.16B in 2025; USD 103.7B by 2031; CAGR ~42.94%).  </li>
+<li>Research and Markets — Grocery Delivery Software Market Report 2026 (USD 5.64B in 2025; USD 6.79B in 2026; CAGR 20.3%).  </li>
+<li>SaaSBoomi / 1Lattice — India market opportunity materials (SMB vertical software ~USD 1.5B in 2025 to ~USD 13.4B in 2035; CAGR ~24%).  </li>
+<li>Growth Market Reports — On-Premise Ordering Platform Market (USD 3.42B in 2024; USD 9.27B by 2033; CAGR 11.7%).  </li>
+<li>Public competitor pricing pages (Softpage, FlexiCommerce, GrocMate, Dukaan, Thrive, Pesito, etc.) as of late 2025–2026 research for this proposal.</li>
+</ol>
+<hr>
+<p><em>End of proposal. Next step after approval: create a new repository and begin Cycle 0 charter only — still no production impact on Order-app.</em></p>
+</body>
+</html>

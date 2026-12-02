@@ -2,6 +2,8 @@
 
 Mark each file **done** in the Supabase SQL editor (or note date applied). Run in **strict filename order**. Source of truth: `supabase/migrations/`.
 
+**Orderhub (Farm2Flavours production):** applied through `20261129010000_customer_active_merge.sql` as of Dec 2026 (`customers.is_active` present in API schema). Use the empty checkboxes when standing up a **new** Supabase project; tick each file as you apply it there.
+
 | Done | File |
 |------|------|
 | [ ] | `20260903000000_init.sql` |

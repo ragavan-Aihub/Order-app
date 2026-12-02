@@ -19,7 +19,7 @@ Rules:
 
 ## Admin panel (website only)
 
-One number, in `admin/config/admin-version.ts` (also `admin/package.json`). Staff see **Version 1.1.0** on the sign-in page and at the bottom of the menu. There is no Play Store version code and no update popup. After you deploy on Vercel, a browser refresh shows the new version.
+One number, in `admin/config/admin-version.ts` (also `admin/package.json`). Staff see **Version 1.3.0** on the sign-in page and at the bottom of the menu. There is no Play Store version code and no update popup. After you deploy on Vercel, a browser refresh shows the new version.
 
 | Kind | Example |
 |------|---------|
@@ -66,6 +66,7 @@ Add a row each time you ship. Copy the “What’s new” line into Play Console
 |------|-----|------|---------|--------------|------------|
 | Nov 2026 | Customer | Feature | 1.1.0 | 29 | Packed order status, delivery charge and free-delivery threshold in cart, favorites. Run `set-customer-app-version.sql` after uploading this build so older APKs get the in-app update prompt. |
 | Nov 2026 | Delivery | Bug fix | 1.1.0 | 8 | Bill share no longer hangs; Share bill UI; UPI QR upload timeouts and clearer errors. |
+| Dec 2026 | Docs / ops | — | — | — | Go-live checklist current (Vercel + APKs 29/8 + merge migration done; P0/wipe operator-owned). Cutover helpers `go-live-*.mjs`. MCP deferred to Phase 2 / demand. |
 | Nov 2026 | Admin panel | Feature | 1.3.0 | — | Customer merge into Google, shared Google phone assign, Active/Inactive filters, Google address ownership, create-order mobile+address picker, orders cross-check print, nav progress fix. Migration `20261129010000_customer_active_merge.sql`. Deploy on Vercel. |
 | Nov 2026 | Customer | Feature | 1.1.0 | 29 | Modify-order progress overlay; account location affordance; packed/delivery-charge related polish. Preview APK. |
 | Nov 2026 | Delivery | Feature | 1.1.0 | 8 | Skip payment UI when admin already collected; keep Share bill; print settings. Preview APK. |

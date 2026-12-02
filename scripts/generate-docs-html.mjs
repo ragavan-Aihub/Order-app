@@ -13,6 +13,11 @@ const css = readFileSync(join(root, 'docs/pdf-style.css'), 'utf8');
 const guides = [
   { title: 'Ordering App Business Guide', input: 'docs/business-guide.md', output: 'docs/pdf/Business-Guide.html' },
   { title: 'Ordering App Technical Guide', input: 'docs/technical-guide.md', output: 'docs/pdf/Technical-Guide.html' },
+  {
+    title: 'Next-Level Order Platform — Vision, Market & Project Proposal',
+    input: 'docs/platform-vision-proposal.md',
+    output: 'docs/pdf/Platform-Vision-Proposal.html',
+  },
 ];
 
 mkdirSync(join(root, 'docs/pdf'), { recursive: true });

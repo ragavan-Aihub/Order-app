@@ -9,27 +9,33 @@ Status values:
 - **Idea**: worth discussing, not yet agreed.
 - **Tech debt**: works today, but should be cleaned up.
 
-Last updated: 29 Nov 2026. Operator pending list: [go-live-checklist.md](go-live-checklist.md) **Current pending**.
+Last updated: 2 Dec 2026. Operator pending list: [go-live-checklist.md](go-live-checklist.md) **Current pending**.
 
-**Shipped (admin / customers, Nov 2026):** `customers.is_active`, merge phone→Google, shared Google phone assign, Active/Inactive/All filter, Google address ownership, create-order mobile+address picker, orders cross-check print. Migration `20261129010000_customer_active_merge.sql`. QA rows TC-A-047–054.
+**Shipped (admin / customers / apps, Nov–Dec 2026):**
+- Code on GitHub `master` (selling units, inbox, merge/inactive, print, delivery payment, docs/QA)
+- Admin on Vercel: https://order-app-eta-eight.vercel.app (panel **1.3.0**)
+- Customer preview APK **1.1.0 / versionCode 29**, delivery **1.1.0 / versionCode 8** (`~/Downloads/`)
+- `customers.is_active`, merge phone→Google (**TC-A-020**), shared Google phone assign, Active/Inactive/All filter, Google address ownership, create-order mobile+address picker, orders cross-check print
+- Migration `20261129010000_customer_active_merge.sql` applied on Orderhub (`is_active` in API schema)
+
+**Still operator-owned before first real customer:** P0 on phones → run go-live wipe → Auth/Storage cleanup → real catalog → order #100001. See [go-live-checklist.md](go-live-checklist.md).
 
 ## Must do before go-live
 
 **Operator checklist:** [docs/go-live-checklist.md](go-live-checklist.md)  
 **Migration audit table:** [docs/supabase-migration-checklist.md](supabase-migration-checklist.md)  
-**Practice data wipe:** [supabase/scripts/go-live-reset.sql](../supabase/scripts/go-live-reset.sql)
+**Practice data wipe:** [supabase/scripts/go-live-reset.sql](../supabase/scripts/go-live-reset.sql) (business id set) + Auth/Storage helper scripts in `supabase/scripts/go-live-*.mjs`
 
-### Ship 15 Nov features (inbox, selling units, privacy)
+### Ship 15 Nov + merge features (inbox, selling units, privacy, customers)
 
-- **Status:** Pending (code in working tree / local; not go-live until GitHub + Vercel + customer APK)
-- **What:** Kg/liter/pack selling, min order, Home polish, in-app Notifications (latest 20) + admin Announcements (Poster / Inbox & phone), privacy copy.
-- **How:** Commit/push, Vercel admin deploy, new customer APK (`versionCode` 24+). Confirm hosted SQL through `20261115170000_inbox_keep_latest_20.sql`.
-- **Docs:** [go-live-checklist.md](go-live-checklist.md) Current pending.
+- **Status:** Done (2 Dec 2026) — GitHub + Vercel + preview APKs 29/8 + merge migration on Orderhub
+- **What:** Kg/liter/pack selling, min order, Home polish, in-app Notifications (latest 20) + admin Announcements (Poster / Inbox & phone), privacy copy, customer merge/inactive.
+- **Docs:** [go-live-checklist.md](go-live-checklist.md) Current pending (P0 + wipe remain).
 
 ### Run the database migrations
 
-- **Status:** Pending
-- **Why:** The apps already expect these changes. Until they are applied, modifying an open order uses an older fallback function, order lookups are slower, old orders can still be in the removed Preparing status, and saved addresses fail to load or save because the City column is missing.
+- **Status:** Done on Orderhub for current apps (including `20261129010000_customer_active_merge.sql`). Keep [supabase-migration-checklist.md](supabase-migration-checklist.md) as the audit table for any new project.
+- **Why (historical):** The apps already expect these changes. Until they are applied, modifying an open order uses an older fallback function, order lookups are slower, old orders can still be in the removed Preparing status, and saved addresses fail to load or save because the City column is missing.
 - **How:** Run each file in the Supabase SQL editor, in this order:
   1. `supabase/migrations/20261002120000_replace_order_address.sql`
   2. `supabase/migrations/20261003000000_orders_lookup_indexes.sql`
@@ -56,13 +62,18 @@ Last updated: 29 Nov 2026. Operator pending list: [go-live-checklist.md](go-live
 
 ### Admin audit log
 
-- **Status:** Done (code). **Pending:** run migration `20261028210000_admin_audit_log.sql` on hosted Supabase if the Audit log page errors.
+- **Status:** Done (code + hosted migration on Orderhub). Confirm on P0 via TC-A-050.
 - **What:** `/audit` with filters; merges `admin_audit_log` and admin order item edits. Delivery app logs status/payment with `[Delivery]` prefix.
 - **Docs:** Business Guide §4.8; Technical Guide §11.2.
 
+### Practice data wipe → real catalog
+
+- **Status:** Pending (operator). Scripts ready: `go-live-reset.sql` (business id set), `go-live-delete-customer-auth.mjs`, `go-live-clear-product-images.mjs`. Run only after P0 is green. Pre-wipe product backup: `~/Downloads/farm2flavour-pre-cutover/`.
+- **Docs:** [go-live-checklist.md](go-live-checklist.md) §3 / §E.
+
 ### Preview APK for demos
 
-- **Status:** **Pending** — repo ready (`mobile` versionCode **23**, `delivery` version **1.1.0** / versionCode **4**, EAS projects linked). **Oct 2026:** Expo Free Android cloud quota exhausted until ~monthly reset; use Expo Go for QA until then, or `eas build --local`, or upgrade plan.
+- **Status:** Done (local preview builds, Nov 2026) — customer **1.1.0 / 29**, delivery **1.1.0 / 8** in `~/Downloads/` against prod Supabase. Install those APKs for P0 (not Expo Go). Rebuild via `eas build --local` or cloud when quota allows for the next bump.
 - **How:** Set `EXPO_PUBLIC_*` on each EAS **preview** environment (delivery project: `farm2flavour-delivery`). Then `npx eas-cli build -p android --profile preview` from `mobile/` and `delivery/`. Do not add a microphone permission. See [go-live-checklist.md](go-live-checklist.md) §D.
 
 ## After demo feedback (agreed, not all built)
@@ -95,18 +106,18 @@ Last updated: 29 Nov 2026. Operator pending list: [go-live-checklist.md](go-live
 
 ### Delivery app (staff) and UPI QR
 
-- **Status:** Done (code). **Pending:** run UPI + audit migrations on hosted Supabase if not applied; install delivery preview APK when EAS quota allows.
-- **What:** `delivery/` Expo app (1.1.0 / versionCode **6**) with admin login, To deliver / Delivered today queues, swipe status, payment on deliver, UPI QR upload to `businesses.upi_qr_url`. After mark-delivered, staff can share an invoice PDF (shop profile, unit price, light-green layout) through the phone share sheet. If admin already marked **Delivered**, the app refreshes and offers **record payment only** (no duplicate deliver, no bill prompt). Conflicts with admin updates show an in-app notice instead of a generic error alert. Actions appear in admin **Audit log** with `[Delivery]`. Admin **Profile** stores the logo, phone, email, and address used on that bill.
+- **Status:** Done (code + preview APK 1.1.0 / versionCode **8**). Already-paid orders skip payment UI; Share bill still works.
+- **What:** `delivery/` Expo app with admin login, To deliver / Delivered today queues, swipe status, payment on deliver, UPI QR upload to `businesses.upi_qr_url`. After mark-delivered, staff can share an invoice PDF (shop profile, unit price, light-green layout) through the phone share sheet. If admin already marked **Delivered**, the app refreshes and offers **record payment only** (no duplicate deliver, no bill prompt). Conflicts with admin updates show an in-app notice instead of a generic error alert. Actions appear in admin **Audit log** with `[Delivery]`. Admin **Profile** stores the logo, phone, email, and address used on that bill.
 - **Docs:** Business Guide §3.11; Technical Guide §7.4 and §11.1.
 
 ### Customer app — Your Orders and Home polish
 
-- **Status:** Done (code). Ship with the next preview APK.
+- **Status:** Done (shipped in customer APK 1.1.0 / 29).
 - **What:** Orders tab title **Your Orders**; list cards without order number; status headline + product thumbs; payment pending below thumbs; Home category chips fixed under search; 2-column product grid with FlatList performance fixes.
 
 ### Coming soon → Notify me
 
-- **Status:** Done (code). **Pending:** run migration `20261019100000_product_notify_interests.sql` on hosted Supabase; deploy Edge Function `send-product-available-push` (`--no-verify-jwt`); preview APK if you ship mobile-only.
+- **Status:** Done (code + hosted migration/Edge Function on Orderhub; covered by customer APK 29).
 - **What:** Customers tap **Notify me** on coming-soon products (one tap, optional Settings prompt if notifications off). Admin **Notify me demand** on Products lists name, mobile, and counts; flipping **Coming soon → Available** sends push and clears the wait list.
 - **Docs:** `supabase/documentation/push-notifications.md` (product-available section).
 
@@ -159,7 +170,14 @@ Last updated: 29 Nov 2026. Operator pending list: [go-live-checklist.md](go-live
 - **Why:** During testing the database fills with orders, customers, and test products. Before real launch, the shop needs a one-click **Go live** flow that shows progress, wipes that data, resets order numbers to 100001, and switches the shop from **test** to **live** mode—without running SQL by hand.
 - **What:** Test mode banner in admin; Settings → Go live with confirmation and steps (database wipe, product images in Storage, delete customer auth accounts, finalize). Keeps the business row and admin login. Manual checklist afterward: remove Supabase Test OTP, re-import catalog and communities, clear app data on test phones.
 - **Spec:** `docs/go-live-wizard-plan.md`
-- **Until built:** Use Supabase SQL editor / dashboard for cleanup, or add `supabase/scripts/go-live-reset.sql` when implementing the wizard.
+- **Until built:** Use [go-live-checklist.md](go-live-checklist.md) §3 — `go-live-reset.sql` (business id set) plus `go-live-delete-customer-auth.mjs` / `go-live-clear-product-images.mjs`.
+
+### MCP (Model Context Protocol) for the product
+
+- **Status:** Phase 2 / **demand-only** — not for this go-live. Revisit after launch if partners or AI agents need shop tools.
+- **What (if built):** Thin MCP tools over existing Partner API v1 (`/api/v1` shop, catalog, place/list/get orders) with the same API key scopes. Not inside the customer or delivery apps; no staff wipe/confirm tools in v1.
+- **Depends on:** Partner API polish (rate limits) if exposed widely.
+- **Docs:** Technical Guide §9 Partner API.
 
 ## Known issues and tech debt
 
@@ -182,7 +200,7 @@ Last updated: 29 Nov 2026. Operator pending list: [go-live-checklist.md](go-live
 - **Delivery instructions** typed by the customer in the app.
 - **Delivery planning by community** (delivery runs). The `delivery_runs` tables exist, but no screen uses them yet.
 - **Download from Reports.** Today, use Export on the Orders list.
-- **Partner API limits:** rate limits and usage statistics, to protect against misuse.
+- **Partner API limits:** rate limits and usage statistics, to protect against misuse. MCP (if demanded) should sit on top of this API, not replace it.
 
 ## Documentation
 
