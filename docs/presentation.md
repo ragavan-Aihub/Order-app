@@ -98,7 +98,7 @@ kicker: Customer app
 - Email sends a link from **Supabase Auth**. That is this shop finishing sign-in.
 - They can **Skip** and look at products first. Sign-in is required to save an address, open orders, or place an order.
 - Someone who is already signed in opens straight on Home.
-- A Google or email sign-in stores the name and email. The Customers list gets a row only after a mobile number is confirmed.
+- A Google or email sign-in stores the name and email. Google customers appear on Customers when linked; phone duplicates with the same mobile merge into Google.
 
 ???
 Skip is for looking, not for ordering. Google is the main sign-in. Email is the backup. SMS login is off.
@@ -257,7 +257,9 @@ kicker: Admin panel
 
 **Customers**
 
-- A customer appears here after a mobile number is confirmed. Staff can also add a phone or walk-in customer. A Google-only sign-in stays on the orders, not in this list, until that number is confirmed.
+- App sign-ups (Google or phone) and phone/walk-in customers you add. Filter **All / Active / Inactive**.
+- Phone duplicates with the same mobile **merge into the Google customer** (Google is never deleted). Two Google accounts sharing a phone: pick who keeps the number.
+- Google customers own their addresses in the app; admin places orders only to saved addresses.
 - Up to 3 addresses, plus delivery notes the customer does not type themselves.
 - Communities group addresses for the shop only. Customers never see the community name.
 

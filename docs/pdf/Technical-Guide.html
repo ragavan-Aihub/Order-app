@@ -628,7 +628,7 @@ cp admin/.env.example admin/.env
 <tr>
 <td><code>customers</code></td>
 <td>Shop&#39;s customer list (app and offline)</td>
-<td><code>name</code>, <code>mobile</code>, <code>mobile_key</code> (last 10 digits, unique per business), <code>source</code> (<code>app</code>, <code>whatsapp</code>, <code>walk_in</code>, <code>phone</code>, <code>other</code>), <code>notes</code>, <code>auth_user_id</code></td>
+<td><code>name</code>, <code>mobile</code>, <code>mobile_key</code> (last 10 digits, unique per business while active), <code>source</code> (<code>app</code>, <code>whatsapp</code>, <code>walk_in</code>, <code>phone</code>, <code>other</code>), <code>notes</code>, <code>auth_user_id</code>, <code>is_active</code> (inactive after merge or admin mark; Google not inactivated day-to-day)</td>
 </tr>
 <tr>
 <td><code>customer_addresses</code></td>
@@ -1364,8 +1364,8 @@ cp admin/.env.example admin/.env
 <tr>
 <td>Customers</td>
 <td><code>customers/...</code></td>
-<td><code>CustomersBoard</code>, <code>CustomerForm</code>, <code>CustomerAddressBook</code></td>
-<td><code>customers.ts</code>, <code>customer-actions.ts</code></td>
+<td><code>CustomersBoard</code>, <code>CustomerForm</code>, <code>CustomerAddressBook</code>, <code>CustomerMergePanel</code>, <code>CustomerActiveToggle</code></td>
+<td><code>customers.ts</code>, <code>customer-actions.ts</code> (<code>mergeIntoGoogleCustomer</code>, <code>assignSharedMobileToGoogleCustomer</code>, <code>setCustomerActive</code>)</td>
 </tr>
 <tr>
 <td>Communities</td>

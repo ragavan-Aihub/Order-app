@@ -13,7 +13,7 @@ Last updated: 2 Dec 2026. Operator pending list: [go-live-checklist.md](go-live-
 
 **Shipped (admin / customers / apps, Nov–Dec 2026):**
 - Code on GitHub `master` (selling units, inbox, merge/inactive, print, delivery payment, docs/QA)
-- Admin on Vercel: https://order-app-eta-eight.vercel.app
+- Admin on Vercel: https://order-app-eta-eight.vercel.app (panel **1.3.0**)
 - Customer preview APK **1.1.0 / versionCode 29**, delivery **1.1.0 / versionCode 8** (`~/Downloads/`)
 - `customers.is_active`, merge phone→Google (**TC-A-020**), shared Google phone assign, Active/Inactive/All filter, Google address ownership, create-order mobile+address picker, orders cross-check print
 - Migration `20261129010000_customer_active_merge.sql` applied on Orderhub (`is_active` in API schema)

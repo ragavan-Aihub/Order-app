@@ -142,11 +142,12 @@ notify pgrst, 'reload schema';
 
 ## E. Practice data cleanup (simple)
 
-1. Run [supabase/scripts/go-live-reset.sql](../supabase/scripts/go-live-reset.sql) (business id already set for Farm2Flavours).
-2. **Auth:** `node --env-file=admin/.env supabase/scripts/go-live-delete-customer-auth.mjs --apply` (keep admin emails in the script).
-3. **Storage:** `node --env-file=admin/.env supabase/scripts/go-live-clear-product-images.mjs --apply` when re-importing photos.
-4. Re-import catalog; re-add communities if used.
-5. Test phones: clear app data or reinstall APK.
+1. Run [supabase/scripts/go-live-reset.sql](../supabase/scripts/go-live-reset.sql) (business id already set for Farm2Flavours). This deletes **all** customers (active, inactive, and Google-linked rows), addresses, orders, and catalog for that business.
+2. **Auth:** `node --env-file=admin/.env supabase/scripts/go-live-delete-customer-auth.mjs --apply` (keep admin emails in the script). Day-to-day admin **cannot** inactive Google customers — wipe + Auth delete is the clean slate.
+3. **Storage:** `node --env-file=admin/.env supabase/scripts/go-live-clear-product-images.mjs --apply` when re-importing photos (or delete `product-images/{business_id}/` in the Supabase dashboard).
+4. Confirm migration `20261129010000_customer_active_merge.sql` is applied on the live project (adds `customers.is_active`) if you use merge/inactive after go-live.
+5. Re-import catalog; re-add communities if used.
+6. Test phones: clear app data or reinstall APK (customer **versionCode 29+**, delivery **versionCode 8+** preview APKs).
 
 ## F. Customer sign-in (Google and email)
 

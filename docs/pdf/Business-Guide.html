@@ -684,12 +684,12 @@ li {
 <p>Use this when a customer orders by phone or in person.</p>
 <ol>
 <li>Go to <strong>Orders</strong>, then <strong>Create order</strong>. Or open a customer and tap <strong>Place order</strong>.</li>
-<li><strong>Customer:</strong> search by name or phone (press space to see everyone), or choose <strong>New customer</strong> and enter name and 10-digit phone.<ul>
-<li>If the phone number already exists, a message says &quot;Mobile number already exists&quot; and offers <strong>Load this customer</strong>.</li>
-<li>For a new customer, fill in the address and tap <strong>Deliver to this address</strong>. The form then shows the customer and address in the same compact style as an existing customer, with <strong>Change</strong> and <strong>Discard</strong>. The customer is not stored until you tap <strong>Create order</strong>. If the order cannot be created, the new customer is removed again.</li>
+<li><strong>Customer:</strong> search by name or phone (press space to see everyone), or choose <strong>New customer</strong> and enter name and phone.<ul>
+<li>After a <strong>10-digit mobile</strong>, matching customers appear with <strong>name and every saved address</strong>. Pick one and tap <strong>Use this customer</strong>, or <strong>Different number</strong>.</li>
+<li>For a brand-new customer with no match, fill in the address and tap <strong>Deliver to this address</strong>. The customer is not stored until you tap <strong>Create order</strong>.</li>
 </ul>
 </li>
-<li><strong>Delivery address:</strong> use a saved address, or tap <strong>Change / add address</strong> to type one. A typed address is used for this order only. It is saved to the address book only for a brand-new customer.</li>
+<li><strong>Delivery address:</strong> use a saved address. For phone customers you can tap <strong>Change / add address</strong> to type one for this order. For <strong>Google</strong> customers you must use a saved app address (no freeform new address).</li>
 <li><strong>Products:</strong> tap the search. The open list shows products you can sell. Coming soon and inactive products stay out of that list. Search a Coming soon name and it appears at the bottom under <strong>Coming soon</strong>. Search an inactive name and it appears under <strong>Inactive</strong>. Neither can be added. Tap a product you can sell, then set the quantity.</li>
 <li><strong>Payment:</strong> Cash, UPI or <strong>Not yet</strong> (default). The choice you tap fills the whole button (green for Cash and UPI, amber for Not yet).</li>
 <li><strong>Notes (optional):</strong> shown with the delivery details.</li>
@@ -762,19 +762,24 @@ li {
 <h3>4.5 Customers</h3>
 <h4>Customers list</h4>
 <ul>
-<li>Shows app sign-ups and customers you added.</li>
-<li><strong>Search</strong> by name, phone or address.</li>
-<li>Columns: customer, source, default address, number of saved addresses (out of 3), number of orders, last order.</li>
+<li>Shows app sign-ups (Google or phone) and customers you added.</li>
+<li><strong>Search</strong> by name, phone or email.</li>
+<li>Under search: <strong>All</strong>, <strong>Active</strong> (default), <strong>Inactive</strong> filters.</li>
+<li>Columns: customer, phone, source (Google labelled when linked), default address, saved addresses (out of 3), orders, created, last order. Inactive rows are marked.</li>
 </ul>
 <h4>Adding a customer</h4>
-<p>Tap <strong>Add customer</strong>. Enter name, 10-digit mobile, optional notes and optional address. Customers you add are saved with the source <strong>Phone / Offline</strong>. If the mobile number already exists, you are offered <strong>Load this customer</strong> instead.</p>
+<p>Tap <strong>Add customer</strong>. Enter name, optional account phone, optional notes and optional address. Customers you add are saved with the source <strong>Phone / Offline</strong>. If the mobile number already exists, you see that customer’s <strong>name and saved addresses</strong> and can load them instead of creating a duplicate.</p>
 <h4>Customer details</h4>
 <ul>
-<li><strong>Place order</strong>, <strong>Edit</strong> and <strong>Delete customer</strong> buttons. A customer with orders cannot be deleted.</li>
-<li><strong>Address book:</strong> up to 3 addresses. You can <strong>Edit</strong>, <strong>Remove</strong>, <strong>Set as Default</strong> and add <strong>delivery instructions</strong> to each address.</li>
+<li><strong>Place order</strong> (active customers), <strong>Edit</strong>, and for phone customers <strong>Mark inactive</strong> / <strong>Reactivate</strong> and <strong>Delete</strong> (delete only when there are no orders).</li>
+<li><strong>Google-linked customers:</strong> never delete and never mark inactive day-to-day. Their address book is <strong>view-only</strong> in admin — the customer manages addresses in the app. Admin can place an order only to a <strong>saved</strong> app address.</li>
+<li><strong>Merge / shared phone:</strong> if a phone/admin row and a Google row share the same mobile, merge the phone duplicate <strong>into Google</strong> (Google is never deleted; the phone row becomes inactive). If two Google accounts share a mobile, choose which one <strong>keeps</strong> the number; both stay active.</li>
+<li><strong>Address book (phone customers):</strong> up to 3 addresses. Edit, Remove, Set as Default, delivery instructions.</li>
 <li><strong>Recent orders</strong> for this customer.</li>
-<li><strong>Edit</strong> lets you change the name, mobile, source and notes.</li>
+<li><strong>Edit</strong> lets you change the name, mobile, source and notes (Google name may still come from the account).</li>
 </ul>
+<h4>Go-live wipe</h4>
+<p>Practice cleanup (<a href="../supabase/scripts/go-live-reset.sql">go-live-reset.sql</a>) deletes <strong>all</strong> customers including Google rows. Also delete customer Auth users in Supabase; keep admin.</p>
 <h3>4.6 Communities (optional)</h3>
 <p><strong>What it is:</strong> a way to group delivery addresses, for example all customers in one apartment complex. This helps you plan deliveries. <strong>Customers never see communities.</strong></p>
 <p><strong>How to use it:</strong></p>
@@ -913,7 +918,7 @@ li {
 </tr>
 <tr>
 <td>Customers</td>
-<td>Mobile number must be unique. Customers with orders cannot be deleted.</td>
+<td>Active mobiles are unique per shop. Phone customers can be marked inactive (mobile cleared for reuse). Google customers cannot be inactivated or deleted day-to-day; merge phone duplicates into Google. Go-live wipe clears everyone including Google. Customers with orders cannot be deleted.</td>
 </tr>
 <tr>
 <td>Communities</td>
